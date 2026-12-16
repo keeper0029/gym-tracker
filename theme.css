@@ -1,0 +1,53 @@
+/* ============================================================
+   THEME — the ONLY place for colors, fonts, sizes and radii.
+   Restyle the whole app by editing this file.
+   ============================================================ */
+:root {
+  /* Colors */
+  --bg: #f4f4f6;
+  --surface: #ffffff;
+  --surface-2: #ececf0;
+  --text: #16161a;
+  --text-dim: #6b6b76;
+  --border: #dcdce2;
+  --accent: #2f6fed;
+  --accent-text: #ffffff;
+  --accent-soft: #dfe8fd;
+  --good: #1f9d55;
+  --warn: #c77700;
+  --danger: #d23c3c;
+  --pr: #c98a00;
+  --line-1: #2f6fed;
+  --line-2: #1f9d55;
+  --line-3: #c77700;
+  --last-week: #b8b8c2;
+
+  /* Type */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --font-num: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Helvetica Neue", Arial, sans-serif;
+  --fs-small: 13px;
+  --fs-body: 16px;
+  --fs-title: 22px;
+  --fs-big: 56px;
+
+  /* Shape */
+  --radius: 12px;
+  --radius-pill: 999px;
+  --gap: 12px;
+  --tap: 48px;          /* minimum button height */
+  --wheel-row: 44px;    /* height of one wheel row */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f12;
+    --surface: #1b1b20;
+    --surface-2: #26262d;
+    --text: #f2f2f5;
+    --text-dim: #9a9aa6;
+    --border: #2f2f37;
+    --accent: #5b8cff;
+    --accent-soft: #1f2a44;
+    --last-week: #55555f;
+  }
+}
