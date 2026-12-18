@@ -71,15 +71,13 @@ nav.tabs .ico { display: block; font-size: 20px; margin-bottom: 2px; }
 .logpanel { background: var(--surface); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
 .label { color: var(--text-dim); font-size: var(--fs-small); text-align: center; margin-bottom: 4px; }
 .wheel {
-  height: calc(var(--wheel-row) * 5); overflow-y: scroll; scroll-snap-type: y mandatory;
-  position: relative; scrollbar-width: none;
+  height: calc(var(--wheel-row) * 5); overflow: hidden; position: relative; touch-action: none; cursor: grab;
   -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
           mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
 }
-.wheel::-webkit-scrollbar { display: none; }
-.wheel .pad { height: calc(var(--wheel-row) * 2); }
+.wtrack { will-change: transform; }
 .wheel .it {
-  height: var(--wheel-row); line-height: var(--wheel-row); text-align: center; scroll-snap-align: center;
+  height: var(--wheel-row); line-height: var(--wheel-row); text-align: center;
   font-family: var(--font-num); font-size: 22px; color: var(--text-dim);
 }
 .wheel .it.sel { color: var(--text); font-size: 28px; font-weight: 700; }
@@ -88,7 +86,6 @@ nav.tabs .ico { display: block; font-size: 20px; margin-bottom: 2px; }
   content: ""; position: absolute; left: 8px; right: 8px; top: calc(var(--wheel-row) * 2);
   height: var(--wheel-row); border-radius: 10px; background: var(--surface-2); pointer-events: none;
 }
-.wheelwrap .wheel { position: relative; }
 .reps { display: flex; align-items: center; justify-content: center; gap: 24px; }
 .reps button {
   width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text);
@@ -153,3 +150,8 @@ nav.tabs .ico { display: block; font-size: 20px; margin-bottom: 2px; }
   font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; z-index: 9;
 }
 .toast.show { opacity: .92; }
+
+/* Favorites picker */
+.row.pf .check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); text-align: center; line-height: 22px; font-weight: 700; color: var(--accent-text); }
+.row.pf.on .check { background: var(--accent); border-color: var(--accent); }
+.stickybar { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }

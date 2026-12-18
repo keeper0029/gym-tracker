@@ -132,7 +132,8 @@ function go(patch) { Object.assign(st, patch); render(); }
 function render() {
   autoFinish();
   let body = '';
-  if (st.tab === 'today') {
+  if (st.tab === 'today' && (st.screen === 'pickfav' || (!db.onboarded && st.screen === 'list'))) body = pickFavScreen();
+  else if (st.tab === 'today') {
     body = st.screen === 'log' ? logScreen()
       : st.screen === 'recap' ? recapScreen()
       : st.screen === 'edit' ? editScreen()
@@ -142,8 +143,10 @@ function render() {
   else if (st.tab === 'progress') body = st.screen === 'graph' ? graphScreen() : progressScreen();
 
   const tabs = [['today', '🏋️', 'Today'], ['history', '📅', 'History'], ['progress', '📈', 'Progress']];
+  const chipX = $('.chips')?.scrollLeft;
   app.innerHTML = `<main>${body}</main><nav class="tabs">${tabs.map(([k, i, l]) =>
     `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}"><span class="ico">${i}</span>${l}</button>`).join('')}</nav>`;
+  if (chipX != null && $('.chips')) $('.chips').scrollLeft = chipX;
   afterRender();
 }
 
@@ -173,11 +176,23 @@ function todayScreen() {
   ${banner}
   ${res ? `<div class="banner"><span class="grow">Finished at ${new Date(res.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</span><button data-act="resume">Resume</button></div>` : ''}
   <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c}</button>`).join('')}</div>
-  <div class="list">
-    ${list.length ? '' : `<div class="empty">${st.cat === 'Favorites' ? 'No favorites yet. Tap All, open an exercise and tap ☆.' : 'Nothing here yet.'}</div>`}
-    ${list.map(e => `<button class="row" data-open="${e.id}"><span class="grow">${esc(e.name)}${st.cat === 'Favorites' || st.cat === 'All' ? `<div class="sub">${e.cat}</div>` : ''}</span>${counts[e.id] ? `<span class="badge">${counts[e.id]}</span>` : ''}<span class="muted">›</span></button>`).join('')}
-    <button class="row add" data-act="addex">＋ Add your own exercise</button>
-  </div>`;
+  ${(() => {
+    const rowHtml = e => `<button class="row" data-open="${e.id}"><span class="grow">${esc(e.name)}</span>${counts[e.id] ? `<span class="badge">${counts[e.id]}</span>` : ''}<span class="muted">›</span></button>`;
+    const add = '<button class="row add" data-act="addex">＋ Add your own exercise</button>';
+    if (!list.length) return `<div class="list"><div class="empty">${st.cat === 'Favorites' ? 'No favorites yet. Pick some in Settings → Choose favorites.' : 'Nothing here yet.'}</div>${add}</div>`;
+    if (st.cat !== 'Favorites' && st.cat !== 'All') return `<div class="list">${list.map(rowHtml).join('')}${add}</div>`;
+    return CATS.filter(c => list.some(e => e.cat === c)).map(c => `<div class="section-title">${c}</div><div class="list">${list.filter(e => e.cat === c).map(rowHtml).join('')}</div>`).join('') + `<div class="list">${add}</div>`;
+  })()}`;
+}
+
+function pickFavScreen() {
+  if (!st.pf) st.pf = new Set(db.exercises.filter(e => e.fav && !e.hidden).map(e => e.id));
+  const first = !db.onboarded;
+  return `<header class="top">${first ? '' : '<button class="iconbtn" data-act="settings">‹ Back</button>'}<h1>Pick your favorites</h1></header>
+  <p class="muted">Tap the exercises you do. They become your Favorites list, which the app opens to. You can change this later in Settings.</p>
+  ${CATS.map(c => `<div class="section-title">${c}</div><div class="list">${db.exercises.filter(e => e.cat === c && !e.hidden).sort((a, b) => a.order - b.order).map(e =>
+    `<button class="row pf ${st.pf.has(e.id) ? 'on' : ''}" data-pf="${e.id}"><span class="grow">${esc(e.name)}</span><span class="check">${st.pf.has(e.id) ? '✓' : ''}</span></button>`).join('')}</div>`).join('')}
+  <div class="stickybar"><button class="btn" data-act="savefav">Save favorites (<span id="pfn">${st.pf.size}</span>)</button></div>`;
 }
 
 // ---------- LOG ----------
@@ -267,30 +282,54 @@ function cardioFields() {
   };
 }
 function wheelItems(values, label, cur) {
-  return `<div class="pad"></div>${values.map(v => `<div class="it ${v === cur ? 'sel' : ''}" data-v="${v}">${label(v)}</div>`).join('')}<div class="pad"></div>`;
+  return `<div class="wtrack">${values.map(v => `<div class="it ${v === cur ? 'sel' : ''}" data-v="${v}">${label(v)}</div>`).join('')}</div>`;
 }
+// Custom drag wheel: follows the finger, flicks with momentum, snaps to a row. Tap a row to jump to it.
 function setupWheel() {
   const w = $('#wheel'); if (!w) return;
-  const items = [...w.querySelectorAll('.it')];
-  const rowH = items[0].offsetHeight;
-  const kind = w.dataset.kind;
+  const tr = w.querySelector('.wtrack'); const items = [...tr.children];
+  const rowH = items[0].offsetHeight, n = items.length, kind = w.dataset.kind;
   const cur = kind === 'time' ? st.t : kind === 'cardio' ? st.cvals[st.cfield] : st.w;
-  let idx = Math.max(0, items.findIndex(i => +i.dataset.v === cur));
-  w.scrollTop = idx * rowH;
-  let tm;
-  w.addEventListener('scroll', () => {
-    clearTimeout(tm);
-    tm = setTimeout(() => {
-      const i = Math.min(items.length - 1, Math.max(0, Math.round(w.scrollTop / rowH)));
-      if (i === idx) return;
-      items[idx].classList.remove('sel'); items[i].classList.add('sel'); idx = i;
-      const v = +items[i].dataset.v;
-      if (kind === 'time') st.t = v;
-      else if (kind === 'weight') st.w = v;
-      else { st.cvals[st.cfield] = v; const r = $(`[data-cfield="${st.cfield}"] .v`); if (r) r.textContent = cardioFields()[st.cfield].label(v); }
-    }, 60);
-  }, { passive: true });
-  items.forEach((it, i) => it.addEventListener('click', () => w.scrollTo({ top: i * rowH, behavior: 'smooth' })));
+  let pos = Math.max(0, items.findIndex(i => +i.dataset.v === cur)), sel = Math.round(pos);
+  const clampI = i => Math.min(n - 1, Math.max(0, i));
+  const draw = ms => {
+    tr.style.transition = ms ? `transform ${ms}ms cubic-bezier(.15,.85,.3,1)` : 'none';
+    tr.style.transform = `translateY(${(2 - pos) * rowH}px)`;
+    const i = clampI(Math.round(pos));
+    if (i !== sel) { items[sel].classList.remove('sel'); items[i].classList.add('sel'); sel = i; }
+  };
+  const commit = () => {
+    const v = +items[sel].dataset.v;
+    if (kind === 'time') st.t = v;
+    else if (kind === 'weight') st.w = v;
+    else { st.cvals[st.cfield] = v; const r = $(`[data-cfield="${st.cfield}"] .v`); if (r) r.textContent = cardioFields()[st.cfield].label(v); }
+  };
+  draw(0);
+  let y0 = null, p0, lastY, lastT, vel, moved;
+  w.addEventListener('pointerdown', e => {
+    w.setPointerCapture(e.pointerId);
+    pos = 2 - new DOMMatrix(getComputedStyle(tr).transform).m42 / rowH; // stop any glide where it is
+    y0 = lastY = e.clientY; lastT = e.timeStamp; p0 = pos; vel = 0; moved = false; draw(0);
+  });
+  w.addEventListener('pointermove', e => {
+    if (y0 === null) return;
+    const dy = e.clientY - y0; if (Math.abs(dy) > 6) moved = true;
+    let p = p0 - dy / rowH;
+    if (p < 0) p *= 0.3; else if (p > n - 1) p = n - 1 + (p - n + 1) * 0.3; // rubber band at the ends
+    const dt = Math.max(1, e.timeStamp - lastT);
+    vel = 0.7 * ((e.clientY - lastY) / dt) + 0.3 * vel; lastY = e.clientY; lastT = e.timeStamp;
+    pos = p; draw(0);
+  });
+  const end = e => {
+    if (y0 === null) return; y0 = null;
+    let target;
+    if (!moved) target = sel + Math.floor((e.clientY - w.getBoundingClientRect().top) / rowH) - 2;
+    else target = pos - (e.timeStamp - lastT > 80 ? 0 : vel) * 220 / rowH;
+    target = clampI(Math.round(target));
+    const dist = Math.abs(target - pos); pos = target;
+    draw(Math.min(700, 180 + dist * 35)); commit();
+  };
+  w.addEventListener('pointerup', end); w.addEventListener('pointercancel', end);
 }
 
 function logSet() {
@@ -508,6 +547,7 @@ function settingsScreen() {
     <label>Weight units</label><div class="seg">${['lb', 'kg'].map(u => `<button data-wunit="${u}" class="${s.wUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
     <label>Distance units</label><div class="seg">${['mi', 'km'].map(u => `<button data-dunit="${u}" class="${s.dUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
     <label>Weight wheel step</label><div class="seg">${steps.map(v => `<button data-step="${v}" class="${s.step === v ? 'on' : ''}">${v} ${s.wUnit}</button>`).join('')}</div>
+    <label>Favorites</label><div class="btnrow" style="margin-top:0"><button class="btn secondary" data-act="pickfav">Choose favorites</button></div>
     <label>Backup</label>
     <div class="btnrow"><button class="btn" data-act="export">Export backup</button><button class="btn secondary" data-act="import">Import</button></div>
     <input type="file" id="importfile" accept="application/json,.json" style="display:none">
@@ -553,6 +593,10 @@ app.addEventListener('click', ev => {
   const d = b.dataset;
   if (d.tab) return go({ tab: d.tab, screen: 'list' });
   if (d.cat) return go({ cat: d.cat });
+  if (d.pf) {
+    const on = !st.pf.has(d.pf); on ? st.pf.add(d.pf) : st.pf.delete(d.pf);
+    b.classList.toggle('on', on); b.querySelector('.check').textContent = on ? '✓' : ''; $('#pfn').textContent = st.pf.size; return;
+  }
   if (d.open) return openExercise(d.open);
   if (d.cfield) return go({ cfield: d.cfield });
   if (d.effort) return go({ effort: +d.effort });
@@ -576,6 +620,12 @@ app.addEventListener('click', ev => {
     case 'backlog': return go({ screen: 'log' });
     case 'progback': return go({ screen: 'list' });
     case 'settings': return go({ screen: 'settings' });
+    case 'pickfav': st.pf = null; return go({ screen: 'pickfav' });
+    case 'savefav': {
+      for (const x of db.exercises) x.fav = st.pf.has(x.id);
+      db.onboarded = true; st.pf = null; save(); toast('Favorites saved');
+      return go({ screen: 'list', cat: 'Favorites' });
+    }
     case 'finish': return go({ screen: 'recap', effort: null });
     case 'resume': { const s = resumableSession(); if (s) { s.end = null; delete s.auto; save(); toast('Workout resumed'); } return render(); }
     case 'fav': e.fav = !e.fav; save(); toast(e.fav ? 'Added to Favorites' : 'Removed from Favorites'); return render();
