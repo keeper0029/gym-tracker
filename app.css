@@ -217,3 +217,10 @@ header.top .iconbtn.round + .iconbtn.round { margin-left: 4px; }
 .exhead .extitle { margin: 2px 0; }
 .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: var(--label-spacing); text-transform: uppercase; color: var(--accent); }
 .eyebrow.dim { color: var(--text-dim); }
+
+/* Uniform header: round glass buttons; header titles sit next to them */
+header.top .iconbtn.round + h1 { margin-left: 6px; }
+.pillbtn { background: var(--accent); color: var(--accent-text); border: 1px solid var(--accent-rim); box-shadow: var(--accent-edge);
+  border-radius: var(--radius-pill); height: 42px; padding: 0 18px; font-family: var(--font-mono); font-size: 13px;
+  text-transform: uppercase; letter-spacing: var(--label-spacing); margin-right: 6px; }
+.calhead b { font-weight: 600; }

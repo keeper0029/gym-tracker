@@ -154,6 +154,9 @@ function render() {
   afterRender();
 }
 
+// Shared row start for any exercise: icon tile + short name
+const exLead = e => e ? `<span class="eqicon">${EQ_ICONS[equip(e).key]}</span>` : '';
+const exName = e => e ? esc(equip(e).short) : '?';
 // ---------- TODAY ----------
 // Equipment icon + short name for list rows: "Bench Press (Barbell)" -> barbell icon, "Bench Press"
 const ic24 = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -205,8 +208,8 @@ function todayScreen() {
 
   return `
   <header class="top"><h1>${act ? 'Workout' : 'Today'}</h1>
-    ${act ? `<button class="iconbtn" data-act="finish"><b>Finish</b></button>` : ''}
-    <button class="iconbtn big" data-act="settings" aria-label="Settings">⚙︎</button></header>
+    ${act ? `<button class="pillbtn" data-act="finish">Finish</button>` : ''}
+    <button class="iconbtn round" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
   ${banner}
   ${res ? `<div class="banner"><span class="grow">Finished at ${new Date(res.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</span><button data-act="resume">Resume</button></div>` : ''}
   <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c}</button>`).join('')}</div>
@@ -223,7 +226,7 @@ function todayScreen() {
 function pickFavScreen() {
   if (!st.pf) st.pf = new Set(db.exercises.filter(e => e.fav && !e.hidden).map(e => e.id));
   const first = !db.onboarded;
-  return `<header class="top">${first ? '' : '<button class="iconbtn" data-act="settings">‹ Back</button>'}<h1>Pick your favorites</h1></header>
+  return `<header class="top">${first ? '' : '<button class="iconbtn round" data-act="settings" aria-label="Back">‹</button>'}<h1>Pick your favorites</h1></header>
   <p class="muted">Tap the exercises you do. They become your Favorites list, which the app opens to. You can change this later in Settings.</p>
   ${CATS.map(c => `<div class="section-title">${c}</div><div class="list">${db.exercises.filter(e => e.cat === c && !e.hidden).sort((a, b) => a.order - b.order).map(e =>
     `<button class="row pf exrow ${st.pf.has(e.id) ? 'on' : ''}" data-pf="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label}</div></span><span class="check">${st.pf.has(e.id) ? '✓' : ''}</span></button>`).join('')}</div>`).join('')}
@@ -389,7 +392,7 @@ function logCardio() {
 function editScreen() {
   const e = st.editId ? ex(st.editId) : { name: '', kind: 'weighted', cat: st.cat in { Favorites: 1, All: 1 } ? 'Chest' : st.cat, hidden: false };
   const used = st.editId && (db.sets.some(s => s.eid === e.id) || db.cardio.some(c => c.eid === e.id));
-  return `<header class="top"><button class="iconbtn" data-act="${st.editId ? 'backlog' : 'back'}">‹ Cancel</button><h1>${st.editId ? 'Edit exercise' : 'New exercise'}</h1></header>
+  return `<header class="top"><button class="iconbtn round" data-act="${st.editId ? 'backlog' : 'back'}" aria-label="Back">‹</button><h1>${st.editId ? 'Edit exercise' : 'New exercise'}</h1></header>
   <div class="form">
     <label>Name</label><input type="text" id="f-name" value="${esc(e.name)}" placeholder="e.g. Smith Machine Squat" autocomplete="off">
     <label>Category</label><div class="seg" id="f-cat">${CATS.map(c => `<button data-v="${c}" class="${e.cat === c ? 'on' : ''}">${c}</button>`).join('')}</div>
@@ -428,10 +431,10 @@ function sessionSummary(s) {
 function recapScreen() {
   const s = activeSession(); if (!s) { st.screen = 'list'; return todayScreen(); }
   const m = sessionSummary(s);
-  return `<header class="top"><button class="iconbtn" data-act="back">‹ Keep going</button><h1>Workout recap</h1></header>
+  return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>Workout recap</h1></header>
   <div class="bigcard"><div class="mins">${m.mins}<span style="font-size:20px"> min</span></div>
     <div class="stats"><span><b>${m.exercises}</b>exercises</span><span><b>${m.sets}</b>sets</span><span><b>${fmtW(m.vol).replace(/\.\d+/, '')}</b>lifted</span></div></div>
-  <div class="list">${m.lines.map(l => `<div class="row"><span class="grow">${esc(l.e.name)}<div class="sub">${l.text}</div></span>${l.pr ? '<span class="pr">PR ★</span>' : ''}</div>`).join('') || '<div class="empty">Nothing logged.</div>'}</div>
+  <div class="list">${m.lines.map(l => `<div class="row exrow">${exLead(l.e)}<span class="grow"><span class="exname">${exName(l.e)}</span><div class="sub">${l.text}</div></span>${l.pr ? '<span class="pr">PR ★</span>' : ''}</div>`).join('') || '<div class="empty">Nothing logged.</div>'}</div>
   <div class="section-title">How hard was it?</div>
   <div class="seg" id="effort">${EFFORT.map((w, i) => `<button data-effort="${i}" class="${st.effort === i ? 'on' : ''}">${w}</button>`).join('')}</div>
   <div class="btnrow"><button class="btn" data-act="savews">Save workout</button></div>
@@ -452,7 +455,7 @@ function historyScreen() {
       const t = new Date(m.getFullYear(), m.getMonth(), d).getTime(); const k = dayKey(t);
       cells += `<button data-day="${t}" class="${days.has(k) ? 'has' : ''} ${sameDay(t, Date.now()) ? 'today' : ''} ${st.histDay && sameDay(t, st.histDay) ? 'sel' : ''}">${d}</button>`;
     }
-    cal = `<div class="cal"><div class="calhead"><button class="iconbtn" data-act="mprev">‹</button><b>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="iconbtn" data-act="mnext">›</button></div>
+    cal = `<div class="cal"><div class="calhead"><button class="iconbtn round" data-act="mprev" aria-label="Previous month">‹</button><b>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="iconbtn round" data-act="mnext" aria-label="Next month">›</button></div>
       <div class="calgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells}</div></div>`;
   } else {
     const ref = st.histDay ? new Date(st.histDay) : now;
@@ -464,7 +467,7 @@ function historyScreen() {
       const sets = ss.reduce((a, s) => a + setsOf(s.id).length, 0), cc = ss.reduce((a, s) => a + cardioOf(s.id).length, 0);
       rows += `<button class="row" data-day="${t}"><span class="grow">${new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="muted">${ss.length ? sets + ' sets' + (cc ? ' · ' + cc + ' cardio' : '') : '—'}</span></button>`;
     }
-    cal = `<div class="calhead"><button class="iconbtn" data-act="wprev">‹ Prev</button><b>Week of ${fmtDate(mon)}</b><button class="iconbtn" data-act="wnext">Next ›</button></div><div class="list">${rows}</div>`;
+    cal = `<div class="calhead"><button class="iconbtn round" data-act="wprev" aria-label="Previous week">‹</button><b>Week of ${fmtDate(mon)}</b><button class="iconbtn round" data-act="wnext" aria-label="Next week">›</button></div><div class="list">${rows}</div>`;
   }
   return `<header class="top"><h1>History</h1></header>
   <div class="seg" style="margin-bottom:12px">${['month', 'week'].map(k => `<button data-hmode="${k}" class="${st.histMode === k ? 'on' : ''}">${k === 'month' ? 'Month' : 'Week'}</button>`).join('')}</div>
@@ -478,8 +481,8 @@ function dayDetail(t) {
     const byEx = {}; for (const x of setsOf(s.id)) (byEx[x.eid] = byEx[x.eid] || []).push(x);
     return `<div class="section-title">${fmtDateLong(s.start)} · ${new Date(s.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
     <div class="list"><div class="row"><span class="grow"><b>${m.mins} min</b> · ${m.sets} sets · ${fmtW(m.vol).replace(/\.\d+/, '')} lifted${s.effort != null ? ' · ' + EFFORT[s.effort] : ''}${s.end ? '' : ' · <i>in progress</i>'}</span></div>
-    ${Object.entries(byEx).map(([eid, xs]) => `<div class="row"><span class="grow">${esc(ex(eid)?.name || '?')}<div class="sub">${xs.map(fmtSet).join(' · ')}</div></span><button class="x" data-delset="${xs[xs.length - 1].id}" aria-label="Delete last set">✕</button></div>`).join('')}
-    ${cardioOf(s.id).map(c => `<div class="row"><span class="grow">${esc(ex(c.eid)?.name || '?')}<div class="sub">${fmtCardio(c)}</div></span><button class="x" data-delcardio="${c.id}">✕</button></div>`).join('')}
+    ${Object.entries(byEx).map(([eid, xs]) => `<div class="row exrow">${exLead(ex(eid))}<span class="grow"><span class="exname">${exName(ex(eid))}</span><div class="sub">${xs.map(fmtSet).join(' · ')}</div></span><button class="x" data-delset="${xs[xs.length - 1].id}" aria-label="Delete last set">✕</button></div>`).join('')}
+    ${cardioOf(s.id).map(c => `<div class="row exrow">${exLead(ex(c.eid))}<span class="grow"><span class="exname">${exName(ex(c.eid))}</span><div class="sub">${fmtCardio(c)}</div></span><button class="x" data-delcardio="${c.id}">✕</button></div>`).join('')}
     </div>`;
   }).join('') + '<p class="muted">✕ deletes the last set of that exercise.</p>';
 }
@@ -581,7 +584,7 @@ function settingsScreen() {
   const s = db.settings; const kg = s.wUnit === 'kg';
   const steps = kg ? [2.5, 1.25] : [5, 2.5];
   const hidden = db.exercises.filter(e => e.hidden);
-  return `<header class="top"><button class="iconbtn" data-act="back">‹ Back</button><h1>Settings</h1></header>
+  return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>Settings</h1></header>
   <div class="form">
     <label>Weight units</label><div class="seg">${['lb', 'kg'].map(u => `<button data-wunit="${u}" class="${s.wUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
     <label>Distance units</label><div class="seg">${['mi', 'km'].map(u => `<button data-dunit="${u}" class="${s.dUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
