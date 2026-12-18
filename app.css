@@ -180,3 +180,11 @@ nav.tabs .ico svg { width: 24px; height: 24px; display: block; }
   content: ""; position: absolute; bottom: 0; right: 14%; width: 12%; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .7), transparent);
 }
+
+/* Exercise title on its own line, wraps instead of cutting off */
+.extitle { font-size: var(--fs-title); font-weight: var(--fw-title); letter-spacing: -.01em; line-height: 1.15; margin: -4px 4px 14px; }
+/* Collapsible Records card */
+.row.rechead { margin-bottom: 12px; min-height: 64px; }
+.chev { font-size: 22px; color: var(--text-dim); transition: transform .2s; }
+.chev.open { transform: rotate(90deg); }
+header.top .grow { flex: 1; }

@@ -235,9 +235,9 @@ function openExercise(id) {
 
 function logScreen() {
   const e = ex(st.eid); const act = activeSession();
-  const head = `<header class="top"><button class="iconbtn" data-act="back">‹ List</button><h1>${esc(e.name)}</h1>
+  const head = `<header class="top"><button class="iconbtn" data-act="back">‹ List</button><span class="grow"></span>
     <button class="iconbtn star" data-act="fav" aria-label="Favorite">${e.fav ? '★' : '☆'}</button>
-    <button class="iconbtn" data-act="editex">Edit</button></header>`;
+    <button class="iconbtn" data-act="editex">Edit</button></header><h1 class="extitle">${esc(e.name)}</h1>`;
 
   if (e.kind === 'cardio') {
     const c = st.cvals;
@@ -475,9 +475,10 @@ function progressScreen() {
   <div class="tiles"><div class="tile"><b>${thisW.length}</b><span>workouts this week</span></div><div class="tile"><b>${streak}</b><span>week streak</span></div><div class="tile"><b>${sThis.length}</b><span>sets this week</span></div></div>
   <div class="section-title">Sets per muscle · this week vs last (grey mark)</div>
   <div class="list">${bars}</div>
-  <div class="calhead"><div class="section-title">Records</div>
+  <button class="row rechead list" data-act="togrec"><span class="grow">Records<div class="sub">${(n => n + ' personal best' + (n === 1 ? '' : 's'))(recs.filter(r => r.b).length)} · tap to ${st.recOpen ? 'hide' : 'see all'}</div></span><span class="chev ${st.recOpen ? 'open' : ''}">›</span></button>
+  ${st.recOpen ? `<div class="calhead" style="justify-content:flex-end;margin-bottom:8px">
     <div class="seg" style="width:170px">${[['fav', 'Favorites'], ['all', 'All']].map(([k, l]) => `<button data-prog="${k}" class="${(k === 'all') === st.progAll ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-  <div class="list">${recs.map(({ e, b }) => `<button class="row" data-graph="${e.id}"><span class="grow">${esc(e.name)}<div class="sub">${b ? metricLabel(e.kind) + ': ' + fmtSet(b) + ' · ' + fmtDate(b.at) : 'No sets yet'}</div></span><span class="muted">›</span></button>`).join('') || '<div class="empty">No exercises.</div>'}</div>`;
+  <div class="list">${recs.map(({ e, b }) => `<button class="row" data-graph="${e.id}"><span class="grow">${esc(e.name)}<div class="sub">${b ? metricLabel(e.kind) + ': ' + fmtSet(b) + ' · ' + fmtDate(b.at) : 'No sets yet'}</div></span><span class="muted">›</span></button>`).join('') || '<div class="empty">No exercises.</div>'}</div>` : ''}`;
 }
 
 function graphSeries(e) {
@@ -517,7 +518,7 @@ function graphScreen() {
   } else st._graph = null;
   const filters = [['best', 'Best'], ['0', 'Set 1'], ['1', 'Set 2'], ['2', 'Set 3'], ['all', 'All 3']];
   const recent = db.sessions.filter(s => db.sets.some(x => x.sid === s.id && x.eid === e.id)).sort((a, b) => b.start - a.start).slice(0, 15);
-  return `<header class="top"><button class="iconbtn" data-act="progback">‹ Progress</button><h1>${esc(e.name)}</h1></header>
+  return `<header class="top"><button class="iconbtn" data-act="progback">‹ Progress</button></header><h1 class="extitle">${esc(e.name)}</h1>
   <div class="seg" style="margin-bottom:8px">${['1M', '3M', '1Y', 'All'].map(r => `<button data-grange="${r}" class="${st.gRange === r ? 'on' : ''}">${r}</button>`).join('')}</div>
   <div class="graph"><div class="read" id="gread">${all.length ? metricLabel(e.kind) + ' — drag to read' : ''}</div>
     ${all.length ? `<svg viewBox="0 0 ${W} ${H}" id="gsvg">${svg}</svg>` : '<p class="empty">No sets in this range yet.</p>'}</div>
@@ -623,6 +624,7 @@ app.addEventListener('click', ev => {
     case 'back': return go({ screen: 'list' });
     case 'backlog': return go({ screen: 'log' });
     case 'progback': return go({ screen: 'list' });
+    case 'togrec': return go({ recOpen: !st.recOpen });
     case 'settings': return go({ screen: 'settings' });
     case 'pickfav': st.pf = null; return go({ screen: 'pickfav' });
     case 'savefav': {
@@ -658,6 +660,22 @@ app.addEventListener('click', ev => {
     case 'export': return exportData();
     case 'import': return $('#importfile').click();
   }
+});
+// Swipe right from the left edge = back (like iOS). Uses the screen's own "‹" button.
+let sw = null;
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0]; sw = (e.touches.length === 1 && t.clientX < 40) ? { x: t.clientX, y: t.clientY } : null;
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x;
+  if (Math.abs(t.clientY - sw.y) > Math.max(40, dx)) { sw = null; app.querySelector('main').style.transform = ''; return; }
+  if (dx > 0) { const m = app.querySelector('main'); m.style.transition = 'none'; m.style.transform = `translateX(${Math.min(dx, 160) * 0.6}px)`; }
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!sw) return; const dx = e.changedTouches[0].clientX - sw.x; sw = null;
+  const m = app.querySelector('main'); m.style.transition = 'transform .18s'; m.style.transform = '';
+  const back = app.querySelector('header.top .iconbtn:first-child');
+  if (dx > 70 && back && back.textContent.trim().startsWith('‹')) back.click();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
