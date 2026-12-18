@@ -1,53 +1,63 @@
 /* ============================================================
    THEME — the ONLY place for colors, fonts, sizes and radii.
    Restyle the whole app by editing this file.
+   Look: dark charcoal, frosted-glass cards, one orange-red accent,
+   monospace caps labels (mix of two reference apps, 2026-12-18).
    ============================================================ */
 :root {
-  /* Colors */
-  --bg: #f4f4f6;
-  --surface: #ffffff;
-  --surface-2: #ececf0;
-  --text: #16161a;
-  --text-dim: #6b6b76;
-  --border: #dcdce2;
-  --accent: #2f6fed;
-  --accent-text: #ffffff;
-  --accent-soft: #dfe8fd;
-  --good: #1f9d55;
-  --warn: #c77700;
-  --danger: #d23c3c;
-  --pr: #c98a00;
-  --line-1: #2f6fed;
-  --line-2: #1f9d55;
-  --line-3: #c77700;
-  --last-week: #b8b8c2;
+  color-scheme: dark;
 
-  /* Type */
+  /* Background: charcoal with soft blurred color glows */
+  --bg: #141416;
+  --bg-image:
+    radial-gradient(60% 40% at 15% 10%, rgba(120, 160, 140, .18), transparent 70%),
+    radial-gradient(50% 35% at 90% 45%, rgba(255, 90, 40, .12), transparent 70%),
+    radial-gradient(70% 40% at 30% 95%, rgba(110, 130, 170, .14), transparent 70%),
+    linear-gradient(#1a1a1d, #0f0f11);
+
+  /* Glass cards */
+  --surface: rgba(255, 255, 255, .065);
+  --surface-2: rgba(255, 255, 255, .11);
+  --surface-solid: #222226;      /* bottom bar, toasts: opaque so text stays sharp */
+  --glass-border: rgba(255, 255, 255, .09);
+  --glass-blur: 18px;
+  --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+
+  /* Text (high contrast for a bright gym) */
+  --text: #f5f5f7;
+  --text-dim: #a3a3ad;
+  --border: rgba(255, 255, 255, .08);
+
+  /* Accent: one bright orange-red */
+  --accent: #ff4316;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(255, 67, 22, .18);
+  --good: #3ccf7a;
+  --warn: #ffb020;
+  --danger: #ff6b6b;
+  --pr: #ffb020;
+  --line-1: #ff4316;
+  --line-2: #7fd1ae;
+  --line-3: #8fb0ff;
+  --last-week: rgba(255, 255, 255, .45);
+
+  /* Type: light sans for content, monospace caps for labels and buttons */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
-  --font-num: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Helvetica Neue", Arial, sans-serif;
+  --font-num: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace;
+  --fw-body: 400;
+  --fw-title: 600;
+  --label-spacing: .12em;
   --fs-small: 13px;
-  --fs-body: 16px;
-  --fs-title: 22px;
-  --fs-big: 56px;
+  --fs-body: 17px;
+  --fs-title: 26px;
+  --fs-big: 60px;
 
   /* Shape */
-  --radius: 12px;
+  --radius: 22px;
+  --radius-sm: 14px;
   --radius-pill: 999px;
   --gap: 12px;
-  --tap: 48px;          /* minimum button height */
-  --wheel-row: 44px;    /* height of one wheel row */
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f0f12;
-    --surface: #1b1b20;
-    --surface-2: #26262d;
-    --text: #f2f2f5;
-    --text-dim: #9a9aa6;
-    --border: #2f2f37;
-    --accent: #5b8cff;
-    --accent-soft: #1f2a44;
-    --last-week: #55555f;
-  }
+  --tap: 52px;          /* minimum button height */
+  --wheel-row: 46px;    /* height of one wheel row */
 }

@@ -142,7 +142,11 @@ function render() {
   } else if (st.tab === 'history') body = historyScreen();
   else if (st.tab === 'progress') body = st.screen === 'graph' ? graphScreen() : progressScreen();
 
-  const tabs = [['today', '🏋️', 'Today'], ['history', '📅', 'History'], ['progress', '📈', 'Progress']];
+  const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const tabs = [
+    ['today', ic('<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>'), 'Today'],
+    ['history', ic('<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'), 'History'],
+    ['progress', ic('<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'), 'Progress']];
   const chipX = $('.chips')?.scrollLeft;
   app.innerHTML = `<main>${body}</main><nav class="tabs">${tabs.map(([k, i, l]) =>
     `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}"><span class="ico">${i}</span>${l}</button>`).join('')}</nav>`;
