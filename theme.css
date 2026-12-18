@@ -60,6 +60,12 @@
   --fs-title: 26px;
   --fs-big: 60px;
 
+  /* Motion */
+  --m-fast: 220ms;      /* log set pop, reps pulse */
+  --m-screen: 240ms;    /* screen slide-in */
+  --m-chart: 600ms;     /* bars grow, graph line draws */
+  --shimmer: rgba(255, 176, 32, .28);
+
   /* Shape */
   --radius: 22px;
   --radius-sm: 14px;

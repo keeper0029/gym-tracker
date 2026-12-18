@@ -224,3 +224,30 @@ header.top .iconbtn.round + h1 { margin-left: 6px; }
   border-radius: var(--radius-pill); height: 42px; padding: 0 18px; font-family: var(--font-mono); font-size: 13px;
   text-transform: uppercase; letter-spacing: var(--label-spacing); margin-right: 6px; }
 .calhead b { font-weight: 600; }
+
+/* ---------- Motion (durations in theme.css) ---------- */
+/* 1. Log set: new chip pops in, reps number pulses */
+.setlist span.pop { animation: pop var(--m-fast) cubic-bezier(.2,1.4,.4,1); }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+.reps .num.pulse { animation: pulse var(--m-fast) ease-out; }
+@keyframes pulse { 40% { transform: scale(1.12); color: var(--accent); } }
+/* 3. PR shimmer on the recap */
+.row.prrow { position: relative; overflow: hidden; }
+.row.prrow::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, var(--shimmer) 50%, transparent 65%);
+  transform: translateX(-100%); animation: shimmer 1.1s .35s ease-in-out 2; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+/* 4. Screen transitions (tab switches stay instant) */
+main.enter-fwd { animation: enterFwd var(--m-screen) cubic-bezier(.2,.8,.2,1); }
+main.enter-back { animation: enterBack var(--m-screen) cubic-bezier(.2,.8,.2,1); }
+@keyframes enterFwd { from { transform: translate3d(32%,0,0); opacity: .4; } }
+@keyframes enterBack { from { transform: translate3d(-25%,0,0); opacity: .5; } }
+main.enter-fwd .list, main.enter-fwd .logpanel, main.enter-back .list, main.enter-back .logpanel { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* 5. Charts draw in when you arrive */
+main.fresh .mbar .fill { transform-origin: left; animation: grow var(--m-chart) cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 50ms); }
+@keyframes grow { from { transform: scaleX(0); } }
+main.fresh .gline { stroke-dasharray: 1; animation: draw var(--m-chart) ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+main.fresh .gdot { animation: fadeIn .2s ease-out both; animation-delay: var(--m-chart); }
+@keyframes fadeIn { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; } }

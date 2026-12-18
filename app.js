@@ -129,6 +129,9 @@ const app = document.getElementById('app');
 
 function go(patch) { Object.assign(st, patch); render(); }
 
+// Screen depth for transitions: deeper = slides in from the right
+const DEPTH = { list: 0, log: 1, recap: 1, settings: 1, graph: 1, edit: 2, pickfav: 2 };
+let lastView = null, swipeNav = false;
 function render() {
   autoFinish();
   let body = '';
@@ -151,6 +154,17 @@ function render() {
   app.innerHTML = `<main>${body}</main><nav class="tabs">${tabs.map(([k, i, l]) =>
     `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}"><span class="ico">${i}</span>${l}</button>`).join('')}</nav>`;
   if (chipX != null && $('.chips')) $('.chips').scrollLeft = chipX;
+  // Motion: only when the view changed (not on re-renders of the same screen)
+  const view = st.tab + '/' + st.screen + '/' + (st.screen === 'list' ? '' : st.eid);
+  if (lastView && view !== lastView) {
+    const [pt, ps] = lastView.split('/'), main = $('main');
+    main.classList.add('fresh');
+    if (!swipeNav && pt === st.tab) {
+      const d = (DEPTH[st.screen] ?? 0) - (DEPTH[ps] ?? 0);
+      if (d > 0) main.classList.add('enter-fwd'); else if (d < 0) main.classList.add('enter-back');
+    }
+  }
+  lastView = view; swipeNav = false;
   afterRender();
 }
 
@@ -295,11 +309,11 @@ function logScreen() {
     ? `<div class="label">Time held</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="time">${wheelItems(timeValues(), fmtTime, st.t)}</div></div>`
     : `<div class="label">${e.kind === 'assisted' ? 'Assist (less is better)' : 'Weight'}</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="weight">${wheelItems(weightValues(e.kind), v => weightLabel(v, e.kind), st.w)}</div></div>`;
   const reps = timed ? '' : `<div class="logpanel eq"><div class="label">Reps</div><div class="reps">
-      <button data-act="rminus">−</button><span class="num" id="repnum">${st.r}</span><button data-act="rplus">+</button></div></div>`;
+      <button data-act="rminus">−</button><span class="num ${st.justLogged ? 'pulse' : ''}" id="repnum">${st.r}</span><button data-act="rplus">+</button></div></div>`;
   return head + `
     <div class="logpanel eq">${wheel}</div>${reps}
     <div class="btnrow"><button class="btn wide" data-act="logset">Log set ${sets.length + 1}</button><button class="btn secondary" data-act="back">Done</button></div>
-    ${sets.length ? `<div class="section-title">This workout</div><div class="setlist">${sets.map((s, i) => `<span>${i + 1}: ${fmtSet(s)}</span>`).join('')}</div>
+    ${sets.length ? `<div class="section-title">This workout</div><div class="setlist">${sets.map((s, i) => `<span class="${st.justLogged && i === sets.length - 1 ? 'pop' : ''}">${i + 1}: ${fmtSet(s)}</span>`).join('')}</div>
       <div class="btnrow"><button class="btn danger" data-act="undo">Undo last set</button></div>` : ''}
     ${lastTimeLine(e, act)}`;
 }
@@ -379,7 +393,7 @@ function logSet() {
   else { set.w = Math.round(fromDispW(st.w) * 1000) / 1000; set.r = st.r; }
   db.sets.push(set); save();
   toast('Set ' + setsOf(s.id, e.id).length + ' logged: ' + fmtSet(set));
-  render();
+  st.justLogged = true; render(); st.justLogged = false;
 }
 function logCardio() {
   const e = ex(st.eid); const s = ensureSession(); const c = st.cvals;
@@ -434,7 +448,7 @@ function recapScreen() {
   return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>Workout recap</h1></header>
   <div class="bigcard"><div class="mins">${m.mins}<span style="font-size:20px"> min</span></div>
     <div class="stats"><span><b>${m.exercises}</b>exercises</span><span><b>${m.sets}</b>sets</span><span><b>${fmtW(m.vol).replace(/\.\d+/, '')}</b>lifted</span></div></div>
-  <div class="list">${m.lines.map(l => `<div class="row exrow">${exLead(l.e)}<span class="grow"><span class="exname">${exName(l.e)}</span><div class="sub">${l.text}</div></span>${l.pr ? '<span class="pr">PR ★</span>' : ''}</div>`).join('') || '<div class="empty">Nothing logged.</div>'}</div>
+  <div class="list">${m.lines.map(l => `<div class="row exrow ${l.pr ? 'prrow' : ''}">${exLead(l.e)}<span class="grow"><span class="exname">${exName(l.e)}</span><div class="sub">${l.text}</div></span>${l.pr ? '<span class="pr">PR ★</span>' : ''}</div>`).join('') || '<div class="empty">Nothing logged.</div>'}</div>
   <div class="section-title">How hard was it?</div>
   <div class="seg" id="effort">${EFFORT.map((w, i) => `<button data-effort="${i}" class="${st.effort === i ? 'on' : ''}">${w}</button>`).join('')}</div>
   <div class="btnrow"><button class="btn" data-act="savews">Save workout</button></div>
@@ -501,7 +515,7 @@ function progressScreen() {
   const maxN = Math.max(1, ...MUSCLES.map(c => Math.max(count(sThis, c), count(sLast, c))));
   const bars = MUSCLES.map(c => {
     const a = count(sThis, c), b = count(sLast, c);
-    return `<div class="mbar"><span class="name">${c}</span><span class="track"><span class="fill" style="width:${a / maxN * 100}%"></span><span class="lw" style="left:calc(${b / maxN * 100}% - 1px)"></span></span><span class="n">${a} vs ${b}</span></div>`;
+    return `<div class="mbar"><span class="name">${c}</span><span class="track"><span class="fill" style="width:${a / maxN * 100}%;--i:${MUSCLES.indexOf(c)}"></span><span class="lw" style="left:calc(${b / maxN * 100}% - 1px)"></span></span><span class="n">${a} vs ${b}</span></div>`;
   }).join('');
 
   let exs = db.exercises.filter(e => !e.hidden && e.kind !== 'cardio' && (st.progAll || e.fav));
@@ -546,8 +560,8 @@ function graphScreen() {
     svg += `<text class="axislbl" x="${P.l}" y="${H - 6}">${fmtDate(t0)}</text><text class="axislbl" x="${W - P.r}" y="${H - 6}" text-anchor="end">${fmtDate(t1)}</text>`;
     series.forEach((s, i) => {
       const c = colors[st.gFilter === 'all' ? i : 0];
-      svg += `<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${s.map(p => X(p.t) + ',' + Y(p.v)).join(' ')}"/>`;
-      svg += s.map(p => `<circle cx="${X(p.t)}" cy="${Y(p.v)}" r="3.5" fill="${c}"/>`).join('');
+      svg += `<polyline class="gline" pathLength="1" fill="none" stroke="${c}" stroke-width="2.5" points="${s.map(p => X(p.t) + ',' + Y(p.v)).join(' ')}"/>`;
+      svg += s.map(p => `<circle class="gdot" cx="${X(p.t)}" cy="${Y(p.v)}" r="3.5" fill="${c}"/>`).join('');
     });
     svg += `<line id="cursor" class="axis" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" style="display:none;stroke:var(--text-dim)"/>`;
     st._graph = { series, X, W };
@@ -729,7 +743,7 @@ const swEnd = () => {
   m.style.transform = go ? `translate3d(${W}px,0,0)` : 'translate3d(0,0,0)';
   setTimeout(() => {
     if (!go) { m.classList.remove('swiping'); m.style.transition = m.style.transform = ''; return; }
-    app.querySelector('header.top .iconbtn:first-child')?.click();
+    swipeNav = true; app.querySelector('header.top .iconbtn:first-child')?.click();
     const n = swMain(); n.classList.add('swiping'); n.style.transition = 'none'; n.style.transform = 'translate3d(-25%,0,0)'; n.style.opacity = '.6';
     requestAnimationFrame(() => requestAnimationFrame(() => {
       n.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s'; n.style.transform = 'translate3d(0,0,0)'; n.style.opacity = '1';
