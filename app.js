@@ -662,21 +662,45 @@ app.addEventListener('click', ev => {
   }
 });
 // Swipe right from the left edge = back (like iOS). Uses the screen's own "‹" button.
-let sw = null;
+// Follows the finger 1:1, slides the screen off, then slides the previous one in.
+let sw = null, swRaf = 0;
+const swMain = () => app.querySelector('main');
 document.addEventListener('touchstart', e => {
-  const t = e.touches[0]; sw = (e.touches.length === 1 && t.clientX < 40) ? { x: t.clientX, y: t.clientY } : null;
+  const t = e.touches[0];
+  const back = app.querySelector('header.top .iconbtn:first-child');
+  sw = (e.touches.length === 1 && t.clientX < 40 && back && back.textContent.trim().startsWith('‹'))
+    ? { x: t.clientX, y: t.clientY, dx: 0, lastX: t.clientX, lastT: e.timeStamp, v: 0, live: false } : null;
 }, { passive: true });
 document.addEventListener('touchmove', e => {
-  if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x;
-  if (Math.abs(t.clientY - sw.y) > Math.max(40, dx)) { sw = null; app.querySelector('main').style.transform = ''; return; }
-  if (dx > 0) { const m = app.querySelector('main'); m.style.transition = 'none'; m.style.transform = `translateX(${Math.min(dx, 160) * 0.6}px)`; }
+  if (!sw) return; const t = e.touches[0];
+  const dx = Math.max(0, t.clientX - sw.x), dy = Math.abs(t.clientY - sw.y);
+  if (!sw.live) {
+    if (dy > 12 && dy > dx) { sw = null; return; }    // vertical scroll, let it go
+    if (dx < 8) return;
+    sw.live = true; const m = swMain(); m.classList.add('swiping'); m.style.transition = 'none';
+  }
+  const dt = Math.max(1, e.timeStamp - sw.lastT); sw.v = 0.7 * (t.clientX - sw.lastX) / dt + 0.3 * sw.v;
+  sw.lastX = t.clientX; sw.lastT = e.timeStamp; sw.dx = dx;
+  if (!swRaf) swRaf = requestAnimationFrame(() => { swRaf = 0; if (sw) swMain().style.transform = `translate3d(${sw.dx}px,0,0)`; });
 }, { passive: true });
-document.addEventListener('touchend', e => {
-  if (!sw) return; const dx = e.changedTouches[0].clientX - sw.x; sw = null;
-  const m = app.querySelector('main'); m.style.transition = 'transform .18s'; m.style.transform = '';
-  const back = app.querySelector('header.top .iconbtn:first-child');
-  if (dx > 70 && back && back.textContent.trim().startsWith('‹')) back.click();
-});
+const swEnd = () => {
+  if (!sw) return; const s = sw; sw = null; if (!s.live) return;
+  cancelAnimationFrame(swRaf); swRaf = 0;
+  const m = swMain(), W = innerWidth;
+  const go = s.dx > W * 0.35 || (s.v > 0.5 && s.dx > 30);
+  m.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+  m.style.transform = go ? `translate3d(${W}px,0,0)` : 'translate3d(0,0,0)';
+  setTimeout(() => {
+    if (!go) { m.classList.remove('swiping'); m.style.transition = m.style.transform = ''; return; }
+    app.querySelector('header.top .iconbtn:first-child')?.click();
+    const n = swMain(); n.classList.add('swiping'); n.style.transition = 'none'; n.style.transform = 'translate3d(-25%,0,0)'; n.style.opacity = '.6';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      n.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s'; n.style.transform = 'translate3d(0,0,0)'; n.style.opacity = '1';
+      setTimeout(() => { n.classList.remove('swiping'); n.style.transition = n.style.transform = n.style.opacity = ''; }, 240);
+    }));
+  }, 220);
+};
+document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 render();
