@@ -1,5 +1,5 @@
 // Network first, cache fallback: updates show up right away, app still opens offline.
-const CACHE = 'gym-v9';
+const CACHE = 'gym-v10';
 const FILES = ['./', 'index.html', 'theme.css', 'app.css', 'exercises.js', 'app.js', 'manifest.webmanifest', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
