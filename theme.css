@@ -37,10 +37,6 @@
   --accent-edge: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(255, 255, 255, .18),
                  inset 0 0 14px rgba(255, 255, 255, .22), 0 6px 20px rgba(255, 67, 22, .28);
   --glint: rgba(255, 255, 255, .95);
-  /* Back of the paper in the swipe-back peel */
-  --peel-back-dark: #b9adab;
-  --peel-back: #e8dedc;
-  --peel-back-light: #f6f0ef;
   --good: #3ccf7a;
   --warn: #ffb020;
   --danger: #ff6b6b;
