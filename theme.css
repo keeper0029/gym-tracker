@@ -44,6 +44,8 @@
   --line-1: #ff4316;
   --line-2: #7fd1ae;
   --line-3: #8fb0ff;
+  --icon-tile: rgba(255, 255, 255, .08);
+  --icon-color: #ffffff;
   --last-week: rgba(255, 255, 255, .45);
 
   /* Type: light sans for content, monospace caps for labels and buttons */

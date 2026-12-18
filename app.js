@@ -155,6 +155,36 @@ function render() {
 }
 
 // ---------- TODAY ----------
+// Equipment icon + short name for list rows: "Bench Press (Barbell)" -> barbell icon, "Bench Press"
+const ic24 = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const EQ_ICONS = {
+  barbell: ic24('<path d="M3 12h18M6 7v10M9 8.5v7M18 7v10M15 8.5v7"/>'),
+  dumbbell: ic24('<path d="M8 12h8M5 9v6M8 8v8M16 8v8M19 9v6"/>'),
+  machine: ic24('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 8h12M6 12h12M6 16h12M12 3v18"/>'),
+  cable: ic24('<circle cx="12" cy="5" r="2"/><path d="M12 7v9M9 19h6M12 16l-3 3M12 16l3 3"/>'),
+  body: ic24('<circle cx="12" cy="4.5" r="2"/><path d="M12 7v7M7 10l5-2 5 2M9 21l3-7 3 7"/>'),
+  assist: ic24('<circle cx="12" cy="4.5" r="2"/><path d="M12 7v7M8 21l4-7 4 7"/><path d="M5 12h3M16 12h3M6.5 10.5 5 12l1.5 1.5M17.5 10.5 19 12l-1.5 1.5"/>'),
+  timed: ic24('<circle cx="12" cy="13" r="7.5"/><path d="M12 13V9M10 2.5h4"/>'),
+  cardio: ic24('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M5.5 12h3l1.5-2 2 4 1.5-2h5"/>'),
+};
+function equip(e) {
+  const m = e.name.match(/^(.*?)\s*\((Barbell|Dumbbell|Cable)\)\s*$/i);
+  const short = m ? m[1] : e.name, n = e.name.toLowerCase();
+  if (e.kind === 'cardio') return { key: 'cardio', label: 'Cardio', short };
+  if (e.kind === 'timed') return { key: 'timed', label: 'Hold', short };
+  if (e.kind === 'assisted') return { key: 'assist', label: 'Assisted', short };
+  if (e.kind === 'bodyweight') return { key: 'body', label: 'Bodyweight', short };
+  if (/barbell|ez-bar|t-bar|deadlift|squat \(barbell\)|close-grip bench|skull/.test(n)) return { key: 'barbell', label: 'Barbell', short };
+  if (/dumbbell|goblet|hammer|lunge|split squat/.test(n)) return { key: 'dumbbell', label: 'Dumbbell', short };
+  if (/cable|pulldown|pushdown|face pull|seated cable/.test(n)) return { key: 'cable', label: 'Cable', short };
+  return { key: 'machine', label: 'Machine', short };
+}
+function lastLine(e) {
+  if (e.kind === 'cardio') { const c = db.cardio.filter(x => x.eid === e.id).sort((a, b) => b.at - a.at)[0]; return c ? 'Last ' + Math.round(c.dur / 60) + ' min' : ''; }
+  const x = db.sets.filter(x => x.eid === e.id).sort((a, b) => b.at - a.at)[0];
+  return x ? 'Last ' + fmtSet(x) : '';
+}
+
 function todayScreen() {
   const act = activeSession(), res = resumableSession();
   const chips = ['Favorites', ...CATS, 'All'];
@@ -181,7 +211,8 @@ function todayScreen() {
   ${res ? `<div class="banner"><span class="grow">Finished at ${new Date(res.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</span><button data-act="resume">Resume</button></div>` : ''}
   <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c}</button>`).join('')}</div>
   ${(() => {
-    const rowHtml = e => `<button class="row" data-open="${e.id}"><span class="grow">${esc(e.name)}</span>${counts[e.id] ? `<span class="badge">${counts[e.id]}</span>` : ''}<span class="muted">›</span></button>`;
+    const rowHtml = e => { const q = equip(e), last = lastLine(e);
+      return `<button class="row exrow" data-open="${e.id}"><span class="eqicon" title="${q.label}">${EQ_ICONS[q.key]}</span><span class="grow"><span class="exname">${esc(q.short)}</span><div class="sub">${q.label}${last ? ' · ' + last : ''}</div></span>${counts[e.id] ? `<span class="badge">${counts[e.id]}</span>` : ''}<span class="muted">›</span></button>`; };
     const add = '<button class="row add" data-act="addex">＋ Add your own exercise</button>';
     if (!list.length) return `<div class="list"><div class="empty">${st.cat === 'Favorites' ? 'No favorites yet. Pick some in Settings → Choose favorites.' : 'Nothing here yet.'}</div>${add}</div>`;
     if (st.cat !== 'Favorites' && st.cat !== 'All') return `<div class="list">${list.map(rowHtml).join('')}${add}</div>`;
