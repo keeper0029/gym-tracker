@@ -266,9 +266,11 @@ function openExercise(id) {
 
 function logScreen() {
   const e = ex(st.eid); const act = activeSession();
-  const head = `<header class="top"><button class="iconbtn" data-act="back">‹ List</button><span class="grow"></span>
-    <button class="iconbtn star" data-act="fav" aria-label="Favorite">${e.fav ? '★' : '☆'}</button>
-    <button class="iconbtn" data-act="editex">Edit</button></header><h1 class="extitle">${esc(e.name)}</h1>`;
+  const q = equip(e), last = lastLine(e);
+  const head = `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><span class="grow"></span>
+    <button class="iconbtn round ${e.fav ? 'faved' : ''}" data-act="fav" aria-label="Favorite">${e.fav ? '★' : '☆'}</button>
+    <button class="iconbtn round" data-act="editex" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></header>
+    <div class="exhead"><span class="eqicon big">${EQ_ICONS[q.key]}</span><div class="grow"><div class="eyebrow">${e.cat} · ${q.label}</div><h1 class="extitle">${esc(q.short)}</h1>${last ? `<div class="eyebrow dim">${last}</div>` : ''}</div></div>`;
 
   if (e.kind === 'cardio') {
     const c = st.cvals;
@@ -289,10 +291,10 @@ function logScreen() {
   const wheel = timed
     ? `<div class="label">Time held</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="time">${wheelItems(timeValues(), fmtTime, st.t)}</div></div>`
     : `<div class="label">${e.kind === 'assisted' ? 'Assist (less is better)' : 'Weight'}</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="weight">${wheelItems(weightValues(e.kind), v => weightLabel(v, e.kind), st.w)}</div></div>`;
-  const reps = timed ? '' : `<div class="logpanel"><div class="label">Reps</div><div class="reps">
+  const reps = timed ? '' : `<div class="logpanel eq"><div class="label">Reps</div><div class="reps">
       <button data-act="rminus">−</button><span class="num" id="repnum">${st.r}</span><button data-act="rplus">+</button></div></div>`;
   return head + `
-    <div class="logpanel">${wheel}</div>${reps}
+    <div class="logpanel eq">${wheel}</div>${reps}
     <div class="btnrow"><button class="btn wide" data-act="logset">Log set ${sets.length + 1}</button><button class="btn secondary" data-act="back">Done</button></div>
     ${sets.length ? `<div class="section-title">This workout</div><div class="setlist">${sets.map((s, i) => `<span>${i + 1}: ${fmtSet(s)}</span>`).join('')}</div>
       <div class="btnrow"><button class="btn danger" data-act="undo">Undo last set</button></div>` : ''}
@@ -323,13 +325,13 @@ function wheelItems(values, label, cur) {
 function setupWheel() {
   const w = $('#wheel'); if (!w) return;
   const tr = w.querySelector('.wtrack'); const items = [...tr.children];
-  const rowH = items[0].offsetHeight, n = items.length, kind = w.dataset.kind;
+  const rowH = items[0].offsetHeight, n = items.length, kind = w.dataset.kind, mid = Math.floor(Math.round(w.clientHeight / rowH) / 2);
   const cur = kind === 'time' ? st.t : kind === 'cardio' ? st.cvals[st.cfield] : st.w;
   let pos = Math.max(0, items.findIndex(i => +i.dataset.v === cur)), sel = Math.round(pos);
   const clampI = i => Math.min(n - 1, Math.max(0, i));
   const draw = ms => {
     tr.style.transition = ms ? `transform ${ms}ms cubic-bezier(.15,.85,.3,1)` : 'none';
-    tr.style.transform = `translateY(${(2 - pos) * rowH}px)`;
+    tr.style.transform = `translateY(${(mid - pos) * rowH}px)`;
     const i = clampI(Math.round(pos));
     if (i !== sel) { items[sel].classList.remove('sel'); items[i].classList.add('sel'); sel = i; }
   };
@@ -343,7 +345,7 @@ function setupWheel() {
   let y0 = null, p0, lastY, lastT, vel, moved;
   w.addEventListener('pointerdown', e => {
     w.setPointerCapture(e.pointerId);
-    pos = 2 - new DOMMatrix(getComputedStyle(tr).transform).m42 / rowH; // stop any glide where it is
+    pos = mid - new DOMMatrix(getComputedStyle(tr).transform).m42 / rowH; // stop any glide where it is
     y0 = lastY = e.clientY; lastT = e.timeStamp; p0 = pos; vel = 0; moved = false; draw(0);
   });
   w.addEventListener('pointermove', e => {
@@ -358,7 +360,7 @@ function setupWheel() {
   const end = e => {
     if (y0 === null) return; y0 = null;
     let target;
-    if (!moved) target = sel + Math.floor((e.clientY - w.getBoundingClientRect().top) / rowH) - 2;
+    if (!moved) target = sel + Math.floor((e.clientY - w.getBoundingClientRect().top) / rowH) - mid;
     else target = pos - (e.timeStamp - lastT > 80 ? 0 : vel) * 220 / rowH;
     target = clampI(Math.round(target));
     const dist = Math.abs(target - pos); pos = target;

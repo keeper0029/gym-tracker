@@ -66,5 +66,9 @@
   --radius-pill: 999px;
   --gap: 12px;
   --tap: 52px;          /* minimum button height */
-  --wheel-row: 46px;    /* height of one wheel row */
+  --wheel-row: 52px;    /* height of one wheel row */
+  --wheel-rows: 3;      /* rows visible on the wheel (odd number) */
+  --wheel-fs: 26px;
+  --wheel-fs-sel: 36px;
+  --log-panel-h: 200px; /* weight and reps panels share this height */
 }
