@@ -166,3 +166,16 @@ nav.tabs .ico svg { width: 24px; height: 24px; display: block; }
 .row.pf .check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); text-align: center; line-height: 22px; font-weight: 700; color: var(--accent-text); }
 .row.pf.on .check { background: var(--accent); border-color: var(--accent); }
 .stickybar { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
+
+/* Glassy rim on orange elements (values in theme.css) */
+.btn:not(.secondary):not(.danger), .bigcard, .banner button {
+  position: relative; border: 1px solid var(--accent-rim); box-shadow: var(--accent-edge);
+}
+.btn:not(.secondary):not(.danger)::after, .bigcard::after {
+  content: ""; position: absolute; top: 0; left: 18%; width: 22%; height: 1.5px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--glint), transparent);
+}
+.btn:not(.secondary):not(.danger)::before, .bigcard::before {
+  content: ""; position: absolute; bottom: 0; right: 14%; width: 12%; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .7), transparent);
+}

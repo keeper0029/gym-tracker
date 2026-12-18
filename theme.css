@@ -32,6 +32,11 @@
   --accent: #ff4316;
   --accent-text: #ffffff;
   --accent-soft: rgba(255, 67, 22, .18);
+  /* Glass edge on the orange buttons and cards: bright rim, inner glow, light glints */
+  --accent-rim: rgba(255, 255, 255, .38);
+  --accent-edge: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(255, 255, 255, .18),
+                 inset 0 0 14px rgba(255, 255, 255, .22), 0 6px 20px rgba(255, 67, 22, .28);
+  --glint: rgba(255, 255, 255, .95);
   --good: #3ccf7a;
   --warn: #ffb020;
   --danger: #ff6b6b;
