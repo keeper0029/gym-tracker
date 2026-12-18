@@ -160,7 +160,7 @@ const ic24 = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const EQ_ICONS = {
   barbell: ic24('<path d="M3 12h18M6 7v10M9 8.5v7M18 7v10M15 8.5v7"/>'),
   dumbbell: ic24('<path d="M8 12h8M5 9v6M8 8v8M16 8v8M19 9v6"/>'),
-  machine: ic24('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 8h12M6 12h12M6 16h12M12 3v18"/>'),
+  machine: ic24('<path d="M6 21V3h12v18"/><path d="M12 3v6"/><rect x="8.5" y="9" width="7" height="3" rx="1"/><rect x="8.5" y="13" width="7" height="3" rx="1"/><rect x="8.5" y="17" width="7" height="3" rx="1"/>'), // weight stack on rails
   cable: ic24('<circle cx="12" cy="5" r="2"/><path d="M12 7v9M9 19h6M12 16l-3 3M12 16l3 3"/>'),
   body: ic24('<circle cx="12" cy="4.5" r="2"/><path d="M12 7v7M7 10l5-2 5 2M9 21l3-7 3 7"/>'),
   assist: ic24('<circle cx="12" cy="4.5" r="2"/><path d="M12 7v7M8 21l4-7 4 7"/><path d="M5 12h3M16 12h3M6.5 10.5 5 12l1.5 1.5M17.5 10.5 19 12l-1.5 1.5"/>'),
