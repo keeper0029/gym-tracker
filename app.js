@@ -319,6 +319,19 @@ function cardioFields() {
 function wheelItems(values, label, cur) {
   return `<div class="wtrack">${values.map(v => `<div class="it ${v === cur ? 'sel' : ''}" data-v="${v}">${label(v)}</div>`).join('')}</div>`;
 }
+// Haptic tick. iPhone Safari has no vibration API, but toggling a hidden iOS "switch" checkbox
+// makes the phone tick (iOS 18+). Android uses navigator.vibrate. Does nothing where unsupported.
+let hapticLabel = null;
+function haptic() {
+  if (navigator.vibrate) { navigator.vibrate(6); return; }
+  if (!hapticLabel) {
+    hapticLabel = document.createElement('label'); hapticLabel.setAttribute('aria-hidden', 'true');
+    hapticLabel.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+    const inp = document.createElement('input'); inp.type = 'checkbox'; inp.setAttribute('switch', ''); inp.tabIndex = -1;
+    hapticLabel.appendChild(inp); document.body.appendChild(hapticLabel);
+  }
+  hapticLabel.click();
+}
 // Custom drag wheel: follows the finger, flicks with momentum, snaps to a row. Tap a row to jump to it.
 function setupWheel() {
   const w = $('#wheel'); if (!w) return;
@@ -331,7 +344,7 @@ function setupWheel() {
     tr.style.transition = ms ? `transform ${ms}ms cubic-bezier(.15,.85,.3,1)` : 'none';
     tr.style.transform = `translateY(${(2 - pos) * rowH}px)`;
     const i = clampI(Math.round(pos));
-    if (i !== sel) { items[sel].classList.remove('sel'); items[i].classList.add('sel'); sel = i; }
+    if (i !== sel) { items[sel].classList.remove('sel'); items[i].classList.add('sel'); sel = i; if (!ms) haptic(); }
   };
   const commit = () => {
     const v = +items[sel].dataset.v;
@@ -361,8 +374,9 @@ function setupWheel() {
     if (!moved) target = sel + Math.floor((e.clientY - w.getBoundingClientRect().top) / rowH) - 2;
     else target = pos - (e.timeStamp - lastT > 80 ? 0 : vel) * 220 / rowH;
     target = clampI(Math.round(target));
-    const dist = Math.abs(target - pos); pos = target;
-    draw(Math.min(700, 180 + dist * 35)); commit();
+    const dist = Math.abs(target - pos), rows = Math.abs(target - sel), dur = Math.min(700, 180 + dist * 35); pos = target;
+    for (let k = 1; k <= Math.min(rows, 20); k++) setTimeout(haptic, dur * (1 - Math.cbrt(1 - k / rows))); // tick per row as it glides
+    draw(dur); commit();
   };
   w.addEventListener('pointerup', end); w.addEventListener('pointercancel', end);
 }
@@ -372,7 +386,7 @@ function logSet() {
   const set = { id: uid(), sid: s.id, eid: e.id, at: Date.now() };
   if (e.kind === 'timed') set.t = st.t;
   else { set.w = Math.round(fromDispW(st.w) * 1000) / 1000; set.r = st.r; }
-  db.sets.push(set); save();
+  db.sets.push(set); save(); haptic();
   toast('Set ' + setsOf(s.id, e.id).length + ' logged: ' + fmtSet(set));
   render();
 }
@@ -670,8 +684,8 @@ app.addEventListener('click', ev => {
     case 'addex': return go({ screen: 'edit', editId: null });
     case 'saveex': return saveExercise();
     case 'hideex': ex(st.editId).hidden = true; save(); toast('Hidden'); return go({ screen: 'list' });
-    case 'rminus': st.r = Math.max(1, st.r - 1); $('#repnum').textContent = st.r; return;
-    case 'rplus': st.r = Math.min(100, st.r + 1); $('#repnum').textContent = st.r; return;
+    case 'rminus': haptic(); st.r = Math.max(1, st.r - 1); $('#repnum').textContent = st.r; return;
+    case 'rplus': haptic(); st.r = Math.min(100, st.r + 1); $('#repnum').textContent = st.r; return;
     case 'logset': return logSet();
     case 'logcardio': return logCardio();
     case 'undo': {
