@@ -226,7 +226,7 @@ function pickFavScreen() {
   return `<header class="top">${first ? '' : '<button class="iconbtn" data-act="settings">‹ Back</button>'}<h1>Pick your favorites</h1></header>
   <p class="muted">Tap the exercises you do. They become your Favorites list, which the app opens to. You can change this later in Settings.</p>
   ${CATS.map(c => `<div class="section-title">${c}</div><div class="list">${db.exercises.filter(e => e.cat === c && !e.hidden).sort((a, b) => a.order - b.order).map(e =>
-    `<button class="row pf ${st.pf.has(e.id) ? 'on' : ''}" data-pf="${e.id}"><span class="grow">${esc(e.name)}</span><span class="check">${st.pf.has(e.id) ? '✓' : ''}</span></button>`).join('')}</div>`).join('')}
+    `<button class="row pf exrow ${st.pf.has(e.id) ? 'on' : ''}" data-pf="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label}</div></span><span class="check">${st.pf.has(e.id) ? '✓' : ''}</span></button>`).join('')}</div>`).join('')}
   <div class="stickybar"><button class="btn" data-act="savefav">Save favorites (<span id="pfn">${st.pf.size}</span>)</button></div>`;
 }
 
@@ -511,7 +511,7 @@ function progressScreen() {
   <button class="row rechead list" data-act="togrec"><span class="grow">Records<div class="sub">${(n => n + ' personal best' + (n === 1 ? '' : 's'))(recs.filter(r => r.b).length)} · tap to ${st.recOpen ? 'hide' : 'see all'}</div></span><span class="chev ${st.recOpen ? 'open' : ''}">›</span></button>
   ${st.recOpen ? `<div class="calhead" style="justify-content:flex-end;margin-bottom:8px">
     <div class="seg" style="width:170px">${[['fav', 'Favorites'], ['all', 'All']].map(([k, l]) => `<button data-prog="${k}" class="${(k === 'all') === st.progAll ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-  <div class="list">${recs.map(({ e, b }) => `<button class="row" data-graph="${e.id}"><span class="grow">${esc(e.name)}<div class="sub">${b ? metricLabel(e.kind) + ': ' + fmtSet(b) + ' · ' + fmtDate(b.at) : 'No sets yet'}</div></span><span class="muted">›</span></button>`).join('') || '<div class="empty">No exercises.</div>'}</div>` : ''}`;
+  <div class="list">${recs.map(({ e, b }) => `<button class="row exrow" data-graph="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label} · ${b ? 'Best ' + fmtSet(b) + ' · ' + fmtDate(b.at) : 'No sets yet'}</div></span><span class="muted">›</span></button>`).join('') || '<div class="empty">No exercises.</div>'}</div>` : ''}`;
 }
 
 function graphSeries(e) {
@@ -551,7 +551,8 @@ function graphScreen() {
   } else st._graph = null;
   const filters = [['best', 'Best'], ['0', 'Set 1'], ['1', 'Set 2'], ['2', 'Set 3'], ['all', 'All 3']];
   const recent = db.sessions.filter(s => db.sets.some(x => x.sid === s.id && x.eid === e.id)).sort((a, b) => b.start - a.start).slice(0, 15);
-  return `<header class="top"><button class="iconbtn" data-act="progback">‹ Progress</button></header><h1 class="extitle">${esc(e.name)}</h1>
+  return `<header class="top"><button class="iconbtn round" data-act="progback" aria-label="Back">‹</button></header>
+  <div class="exhead"><span class="eqicon big">${EQ_ICONS[equip(e).key]}</span><div class="grow"><div class="eyebrow">${e.cat} · ${equip(e).label}</div><h1 class="extitle">${esc(equip(e).short)}</h1><div class="eyebrow dim">${metricLabel(e.kind)}</div></div></div>
   <div class="seg" style="margin-bottom:8px">${['1M', '3M', '1Y', 'All'].map(r => `<button data-grange="${r}" class="${st.gRange === r ? 'on' : ''}">${r}</button>`).join('')}</div>
   <div class="graph"><div class="read" id="gread">${all.length ? metricLabel(e.kind) + ' — drag to read' : ''}</div>
     ${all.length ? `<svg viewBox="0 0 ${W} ${H}" id="gsvg">${svg}</svg>` : '<p class="empty">No sets in this range yet.</p>'}</div>
