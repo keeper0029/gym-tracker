@@ -194,3 +194,14 @@ main.swiping { will-change: transform; }
 main.swiping .list, main.swiping .logpanel, main.swiping .cal, main.swiping .tile, main.swiping .graph, main.swiping .banner {
   -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface-solid);
 }
+
+/* Paper-peel swipe back */
+.peel { position: fixed; left: 0; right: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+.peel-sheet, .peel-shade, .peel-flap { position: absolute; inset: 0; }
+.peel-sheet { background: var(--bg); background-image: var(--bg-image); }
+.peel-sheet > main { height: 100%; overflow: hidden; }
+.peel-flap {
+  /* back side of the paper: light, shaded toward the fold */
+  background: linear-gradient(90deg, var(--peel-back-dark) var(--f, 0px), var(--peel-back) calc(var(--f, 0px) + 60px), var(--peel-back-light));
+  filter: drop-shadow(6px 0 10px rgba(0,0,0,.45));
+}

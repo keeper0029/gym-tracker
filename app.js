@@ -661,44 +661,71 @@ app.addEventListener('click', ev => {
     case 'import': return $('#importfile').click();
   }
 });
-// Swipe right from the left edge = back (like iOS). Uses the screen's own "‹" button.
-// Follows the finger 1:1, slides the screen off, then slides the previous one in.
+// Swipe right from the left edge = back, as a paper peel (like a tear-off sheet).
+// On swipe start we freeze a copy of the current screen as a "sheet", go back underneath it,
+// then fold the sheet's left edge over as the finger moves. Let go far enough and it peels off.
 let sw = null, swRaf = 0;
-const swMain = () => app.querySelector('main');
+const backBtn = () => { const b = app.querySelector('header.top .iconbtn:first-child'); return b && b.textContent.trim().startsWith('‹') ? b : null; };
+function peelStart() {
+  const m = app.querySelector('main'), r = m.getBoundingClientRect();
+  const wrap = document.createElement('div'); wrap.className = 'peel';
+  Object.assign(wrap.style, { top: r.top + 'px', height: r.height + 'px' });
+  const sheet = document.createElement('div'); sheet.className = 'peel-sheet';
+  // Move the real screen (it holds the finger's touch) into the sheet; a stand-in copy takes its place
+  const y = m.scrollTop, stand = m.cloneNode(true); m.replaceWith(stand);
+  m.classList.add('swiping'); sheet.appendChild(m);
+  const shade = document.createElement('div'); shade.className = 'peel-shade';
+  const flap = document.createElement('div'); flap.className = 'peel-flap';
+  wrap.append(sheet, shade, flap); document.body.appendChild(wrap);
+  m.scrollTop = y;
+  sw.saved = { tab: st.tab, screen: st.screen, eid: st.eid, editId: st.editId };
+  sw.el = { wrap, sheet, shade, flap }; sw.W = r.width; sw.H = r.height;
+  backBtn().click(); // the previous screen now renders underneath
+}
+function peelDraw(d) {
+  const { sheet, shade, flap } = sw.el, W = sw.W, H = sw.H;
+  const f = d / 2, t = Math.min(40, d * 0.12);           // fold line, tilted a little like real paper
+  const fT = f + t, fB = f - t;
+  sheet.style.clipPath = `polygon(${fT}px 0, ${W}px 0, ${W}px ${H}px, ${fB}px ${H}px)`;
+  flap.style.clipPath = `polygon(${fT}px 0, ${Math.min(2 * fT, W * 2)}px 0, ${2 * fB}px ${H}px, ${fB}px ${H}px)`;
+  flap.style.setProperty('--f', fB + 'px');
+  shade.style.clipPath = sheet.style.clipPath;
+  shade.style.background = `linear-gradient(${90 - Math.atan2(2 * t, H) * 57.3}deg, rgba(0,0,0,.45) ${f}px, transparent ${f + 28}px)`;
+}
+function peelFinish(go) {
+  const s = sw; sw = null;
+  const from = s.d, to = go ? s.W * 2.2 : 0, t0 = performance.now(), dur = go ? 280 : 200;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    const keep = sw; sw = s; peelDraw(from + (to - from) * e); sw = keep;
+    if (k < 1) return requestAnimationFrame(step);
+    s.el.wrap.remove();
+    if (!go) go_back_cancel(s.saved);
+  };
+  requestAnimationFrame(step);
+}
+function go_back_cancel(saved) { Object.assign(st, saved); render(); }
 document.addEventListener('touchstart', e => {
   const t = e.touches[0];
-  const back = app.querySelector('header.top .iconbtn:first-child');
-  sw = (e.touches.length === 1 && t.clientX < 40 && back && back.textContent.trim().startsWith('‹'))
-    ? { x: t.clientX, y: t.clientY, dx: 0, lastX: t.clientX, lastT: e.timeStamp, v: 0, live: false } : null;
+  sw = (e.touches.length === 1 && t.clientX < 40 && backBtn()) ? { x: t.clientX, y: t.clientY, d: 0, lastX: t.clientX, lastT: e.timeStamp, v: 0, live: false } : null;
 }, { passive: true });
 document.addEventListener('touchmove', e => {
   if (!sw) return; const t = e.touches[0];
   const dx = Math.max(0, t.clientX - sw.x), dy = Math.abs(t.clientY - sw.y);
   if (!sw.live) {
-    if (dy > 12 && dy > dx) { sw = null; return; }    // vertical scroll, let it go
+    if (dy > 12 && dy > dx) { sw = null; return; }
     if (dx < 8) return;
-    sw.live = true; const m = swMain(); m.classList.add('swiping'); m.style.transition = 'none';
+    sw.live = true; peelStart();
   }
   const dt = Math.max(1, e.timeStamp - sw.lastT); sw.v = 0.7 * (t.clientX - sw.lastX) / dt + 0.3 * sw.v;
-  sw.lastX = t.clientX; sw.lastT = e.timeStamp; sw.dx = dx;
-  if (!swRaf) swRaf = requestAnimationFrame(() => { swRaf = 0; if (sw) swMain().style.transform = `translate3d(${sw.dx}px,0,0)`; });
+  sw.lastX = t.clientX; sw.lastT = e.timeStamp; sw.d = dx * 1.4;
+  if (!swRaf) swRaf = requestAnimationFrame(() => { swRaf = 0; if (sw && sw.el) peelDraw(sw.d); });
 }, { passive: true });
 const swEnd = () => {
-  if (!sw) return; const s = sw; sw = null; if (!s.live) return;
+  if (!sw) return; if (!sw.live) { sw = null; return; }
+  if (performance.now() - sw.lastT > 80) sw.v = 0; // finger paused before letting go: no flick
   cancelAnimationFrame(swRaf); swRaf = 0;
-  const m = swMain(), W = innerWidth;
-  const go = s.dx > W * 0.35 || (s.v > 0.5 && s.dx > 30);
-  m.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
-  m.style.transform = go ? `translate3d(${W}px,0,0)` : 'translate3d(0,0,0)';
-  setTimeout(() => {
-    if (!go) { m.classList.remove('swiping'); m.style.transition = m.style.transform = ''; return; }
-    app.querySelector('header.top .iconbtn:first-child')?.click();
-    const n = swMain(); n.classList.add('swiping'); n.style.transition = 'none'; n.style.transform = 'translate3d(-25%,0,0)'; n.style.opacity = '.6';
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      n.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s'; n.style.transform = 'translate3d(0,0,0)'; n.style.opacity = '1';
-      setTimeout(() => { n.classList.remove('swiping'); n.style.transition = n.style.transform = n.style.opacity = ''; }, 240);
-    }));
-  }, 220);
+  peelFinish(sw.d > sw.W * 0.5 || (sw.v > 0.4 && sw.d > 40));
 };
 document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
