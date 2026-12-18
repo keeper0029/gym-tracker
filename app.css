@@ -1,15 +1,16 @@
 /* Layout only. Colors, fonts and sizes come from theme.css. */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; }
+/* Lock the page itself; only <main> scrolls (stops iOS dragging the whole app up) */
+html, body { margin: 0; height: 100%; position: fixed; inset: 0; overflow: hidden; }
 body {
   background: var(--bg); background-image: var(--bg-image); background-attachment: fixed;
   color: var(--text); font-family: var(--font); font-size: var(--fs-body); font-weight: var(--fw-body);
   touch-action: manipulation; -webkit-user-select: none; user-select: none;
   overscroll-behavior: none;
 }
-#app { display: flex; flex-direction: column; height: 100%; }
+#app { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 main {
-  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: calc(env(safe-area-inset-top) + 8px) 16px 24px;
 }
 header.top { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; min-height: 40px; }
