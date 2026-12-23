@@ -1,24 +1,37 @@
 /* 3D muscle body for the Progress screen. Plain WebGL 2, no libraries.
-   Geometry comes from body.bin (made by tools/build_body.py). Colors come from theme.css.
+   Geometry comes from body2.bin (made by tools/build_body.py). Colors come from theme.css.
    Body3D.mount(box, { levels: {muscleId: 0..1}, selected, onSelect(idOrNull), onFail() }) */
 (() => {
 'use strict';
 const VS = `#version 300 es
-in vec4 pos; in vec3 nor; uniform mat4 mvp; uniform vec3 size, mid; uniform vec2 rot;
-uniform vec3 colors[32]; uniform float glow[32]; out vec3 n, c; out float g;
+in vec4 pos, nor; uniform mat4 mvp; uniform vec3 size, mid; uniform vec2 rot;
+uniform vec3 colors[32]; uniform float glow[32]; out vec3 n, c, at; out float g, ao, edge;
+vec3 spin(vec3 p) { return vec3(p.x * rot.x + p.z * rot.y, p.y, p.z * rot.x - p.x * rot.y); }
 void main() {
-  int r = int(pos.w + .5);
-  gl_Position = mvp * vec4(pos.xyz * size + mid, 1.);
-  n = vec3(nor.x * rot.x + nor.z * rot.y, nor.y, nor.z * rot.x - nor.x * rot.y);
-  c = colors[r]; g = glow[r];
+  int w = int(pos.w), r = w / 256;                 // muscle, and distance to its border
+  vec3 p = pos.xyz * size + mid;
+  gl_Position = mvp * vec4(p, 1.); at = spin(p); n = spin(nor.xyz);
+  c = colors[r]; g = glow[r]; ao = nor.w; edge = float(w - r * 256) / 255. * 8.;
 }`;
+// Studio light: big soft key from the upper left, cool fill, two strips from behind. Works in linear light.
 const FS = `#version 300 es
-precision mediump float; in vec3 n, c; in float g; out vec4 o;
+precision highp float; in vec3 n, c, at; in float g, ao, edge; uniform vec3 eye; out vec4 o;
+float soft(vec3 N, vec3 L, float w) { return max((dot(N, L) + w) / (1. + w), 0.); }
+float shine(vec3 N, vec3 V, vec3 L, float p) { return pow(max(dot(N, normalize(L + V)), 0.), p); }
 void main() {
-  vec3 N = normalize(n);
-  float key = max(dot(N, normalize(vec3(-.45, .6, .75))), 0.), fill = max(dot(N, normalize(vec3(.8, .1, .35))), 0.);
-  float rim = pow(1. - max(N.z, 0.), 3.);
-  o = vec4(c * (.30 + .78 * key + .22 * fill) + rim * (.10 + .22 * g) + c * g * .08, 1.);
+  vec3 N = normalize(n), V = normalize(eye - at), K = normalize(vec3(-.5, .62, .72)), F = normalize(vec3(.85, .12, .45));
+  float open = ao * ao, nv = max(dot(N, V), 0.);
+  float seam = mix(.42, 1., smoothstep(.2, 2.2, edge));              // thin soft groove where two muscles meet
+  vec3 base = c * c * mix(1., seam, 1. - .3 * g);
+  float key = soft(N, K, .18);
+  vec3 light = vec3(1.62, 1.55, 1.48) * key * mix(open, 1., .35) + vec3(.30, .34, .42) * soft(N, F, .3) * open
+    + mix(vec3(.13, .12, .13), vec3(.34, .35, .39), N.y * .5 + .5) * open;
+  float rim = pow(1. - nv, 3.2);
+  float side = smoothstep(.1, .9, abs(N.x)) * (.55 + .45 * N.y);
+  vec3 lit = base * light + (shine(N, V, K, 26.) * .11 + shine(N, V, F, 14.) * .035) * open * seam
+    + rim * max(side, .12) * vec3(.42, .45, .52) * (.55 + .6 * g) * open + base * g * .1;
+  lit = lit / (1. + lit * .22);
+  o = vec4(sqrt(lit), 1.);
 }`;
 const FOV = 26 * Math.PI / 180, calm = matchMedia('(prefers-reduced-motion: reduce)');
 let canvas, gl, U, vao, model, loading, box, opts = {}, raf = 0, last = 0, vel = 0, drag = null;
@@ -38,15 +51,21 @@ const heat = v => {
   return mix(css('--body-' + (i + 1)), css('--body-' + (i + 2)), t - i);
 };
 
-// body.bin: uint32 header length, JSON header, then positions (int16 x4, w = part), normals (int8 x4), indices (uint16)
+// body2.bin: uint32 header length, JSON header, then positions (int16 x4, w = part * 256 + border distance), normals (int8 x4,
+// w = openness to light), indices (uint16). It holds the half with x >= 0; the other half is its mirror image.
 function parse(buf) {
   const len = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len)));
-  let at = 4 + len;
-  const pos = new Int16Array(buf, at, h.verts * 4); at += h.verts * 8;
-  const nor = new Int8Array(buf, at, h.verts * 4); at += h.verts * 4;
-  return { ...h, pos, nor, idx: new Uint16Array(buf, at, h.tris * 3) };
+  const nv = h.verts * 4, ni = h.tris * 3; let at = 4 + len;
+  const pos = new Int16Array(nv * 2), nor = new Int8Array(nv * 2), idx = new Uint16Array(ni * 2);
+  pos.set(new Int16Array(buf, at, nv)); at += nv * 2;
+  nor.set(new Int8Array(buf, at, nv)); at += nv;
+  idx.set(new Uint16Array(buf, at, ni));
+  pos.copyWithin(nv, 0, nv); nor.copyWithin(nv, 0, nv);
+  for (let i = nv; i < nv * 2; i += 4) { pos[i] = -pos[i]; nor[i] = -nor[i]; }
+  for (let i = 0; i < ni; i += 3) { idx[ni + i] = idx[i] + h.verts; idx[ni + i + 1] = idx[i + 2] + h.verts; idx[ni + i + 2] = idx[i + 1] + h.verts; }
+  return { ...h, pos, nor, idx };
 }
-const fetchModel = () => loading ||= fetch('body.bin').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); })
+const fetchModel = () => loading ||= fetch('body2.bin').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); })
   .then(b => { model = parse(b); }).catch(e => { loading = null; throw e; });
 
 function setupGl() {
@@ -59,11 +78,11 @@ function setupGl() {
   gl.bindAttribLocation(p, 0, 'pos'); gl.bindAttribLocation(p, 1, 'nor'); gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
   gl.useProgram(p);
-  U = Object.fromEntries(['mvp', 'size', 'mid', 'rot', 'colors', 'glow'].map(k => [k, gl.getUniformLocation(p, k)]));
+  U = Object.fromEntries(['mvp', 'size', 'mid', 'rot', 'colors', 'glow', 'eye'].map(k => [k, gl.getUniformLocation(p, k)]));
   vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const put = (target, data) => { gl.bindBuffer(target, gl.createBuffer()); gl.bufferData(target, data, gl.STATIC_DRAW); };
   put(gl.ARRAY_BUFFER, model.pos); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.SHORT, false, 0, 0);
-  put(gl.ARRAY_BUFFER, model.nor); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 4, 0);
+  put(gl.ARRAY_BUFFER, model.nor); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 4, 0);
   put(gl.ELEMENT_ARRAY_BUFFER, model.idx);
   gl.uniform3fv(U.size, model.size); gl.uniform3fv(U.mid, model.mid);
   gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
@@ -81,7 +100,7 @@ function draw(now) {
     for (const p in goal) { const d = goal[p] - view[p]; view[p] += d * k; far = Math.max(far, Math.abs(d)); }
     if (far > .001) more = true; else goal = null;
   }
-  const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
+  const dpr = Math.min(devicePixelRatio || 1, 3), W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
   if (!W || !H) return;
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -89,12 +108,12 @@ function draw(now) {
   const A = (farP + near) / (near - farP), B = 2 * farP * near / (near - farP), { x, y, dist: d } = view;
   // projection * translate(-x, -y, -dist) * rotateY(yaw), column by column
   gl.uniformMatrix4fv(U.mvp, false, [f / a * c, 0, -A * s, s, 0, f, 0, 0, f / a * s, 0, A * c, -c, -f / a * x, -f * y, -A * d + B, d]);
-  gl.uniform2f(U.rot, c, s);
+  gl.uniform2f(U.rot, c, s); gl.uniform3f(U.eye, x, y, d);
   const base = css('--body-base'), cols = new Float32Array(96), glow = new Float32Array(32);
   model.parts.forEach((id, i) => {
     const v = opts.levels[id];
     let col = v == null ? base : heat(v);
-    if (opts.selected && id !== opts.selected) col = col.map(q => q * .5);
+    if (opts.selected && id !== opts.selected) col = col.map(q => q * .6);
     cols.set(col, i * 3); glow[i] = id === opts.selected ? 1 : 0;
   });
   gl.uniform3fv(U.colors, cols); gl.uniform1fv(U.glow, glow);
@@ -120,7 +139,7 @@ function pick(px, py) {
     const kx = ox - ax, ky = oy - ay, kz = oz - az, u = (kx * hx + ky * hy + kz * hz) / det; if (u < 0 || u > 1) continue;
     const qx = ky * uz - kz * uy, qy = kz * ux - kx * uz, qz = kx * uy - ky * ux, v = (dx * qx + dy * qy + dz * qz) / det;
     if (v < 0 || u + v > 1) continue;
-    const dist = (wx * qx + wy * qy + wz * qz) / det; if (dist > 0 && dist < best) { best = dist; part = pos[a + 3]; }
+    const dist = (wx * qx + wy * qy + wz * qz) / det; if (dist > 0 && dist < best) { best = dist; part = pos[a + 3] >> 8; }
   }
   return part < 0 ? null : { id: model.parts[part], side: ox + dx * best < 0 ? -1 : 1 };
 }
