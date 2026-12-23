@@ -84,17 +84,17 @@ const DEV_CODES = {
     [9, 'each', '[data-unhide]', 'Hidden exercise'],
     [10, 'each', '[data-dev]', 'Menu codes'],
   ] },
-  HIST: { fn: 'historyScreen() / dayDetail()', items: [
-    [1, 'each', '[data-hmode]', 'Month / Week'],
+  // 1, 4, 5 and 7 were the Month / Week switch and the week list (removed 2026-12-22)
+  HIST: { fn: 'historyScreen() / dayScreen()', items: [
     [2, 'button', '[data-act="mprev"]', 'Previous month'],
     [3, 'button', '[data-act="mnext"]', 'Next month'],
-    [4, 'button', '[data-act="wprev"]', 'Previous week'],
-    [5, 'button', '[data-act="wnext"]', 'Next week'],
     [6, 'each', '.calgrid [data-day]', 'Calendar day'],
-    [7, 'each', '.list [data-day]', 'Day in the week list'],
-    [8, 'each', '[data-delset]', 'Delete last set'],
+    [8, 'each', '[data-delset]', 'Delete set'],
     [9, 'each', '[data-delcardio]', 'Delete cardio entry'],
     [10, 'each', '.list .exrow', 'Exercise in the day'],
+    [11, 'each', '.list [data-day]', 'Workout in the list'],
+    [12, 'button', 'header [data-act="back"]', 'Back'],
+    [13, 'button', '[data-act="histedit"]', 'Edit / Done'],
   ] },
   PROG: { fn: 'progressScreen() / muscleInfo()', items: [
     [1, 'area', '#bodybox', '3D body'],

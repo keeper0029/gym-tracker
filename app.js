@@ -129,7 +129,7 @@ function bestBefore(eid, time) {
 const st = {
   tab: 'today', screen: 'list', cat: 'Favorites', eid: null, sid: null, from: 'list',
   w: 0, r: 8, t: 30, cfield: 'dur', cvals: null,
-  effort: null, histMonth: null, histDay: null, histMode: 'month',
+  effort: null, histMonth: null, histDay: null, histEdit: false, histScroll: 0,
   progAll: false, gRange: '3M', gFilter: 'best', editId: null,
 };
 const app = document.getElementById('app');
@@ -137,13 +137,14 @@ const app = document.getElementById('app');
 function go(patch) { Object.assign(st, patch); render(); }
 
 // Screen depth for transitions: deeper = slides in from the right
-const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, log: 2, recap: 2, pickfav: 2, edit: 3 };
+const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, day: 1, log: 2, recap: 2, pickfav: 2, edit: 3 };
 let lastView = null, swipeNav = false;
 function render() {
   autoFinish();
   // The open workout ended by itself (2 hours idle): show its recap instead of an empty screen
   if (st.screen === 'workout' && !activeSession()) { const s = resumableSession(); st.screen = s ? 'recap' : 'list'; if (s) { st.sid = s.id; st.effort = s.effort ?? null; } }
   if (st.screen === 'recap' && !recapSession()) st.screen = 'list';
+  if (st.screen === 'day' && !loggedSessions().some(s => sameDay(s.start, st.histDay))) st.screen = 'list';   // its last set was deleted
   let body = '';
   if (st.tab === 'today' && (st.screen === 'pickfav' || (!db.onboarded && st.screen === 'list'))) body = pickFavScreen();
   else if (st.tab === 'today') {
@@ -153,7 +154,7 @@ function render() {
       : st.screen === 'edit' ? editScreen()
       : st.screen === 'settings' ? settingsScreen()
       : todayScreen();
-  } else if (st.tab === 'history') body = historyScreen();
+  } else if (st.tab === 'history') body = st.screen === 'day' ? dayScreen() : historyScreen();
   else if (st.tab === 'progress') body = st.screen === 'graph' ? graphScreen() : progressScreen();
 
   const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -162,6 +163,7 @@ function render() {
     ['history', ic('<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'), 'History'],
     ['progress', ic('<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'), 'Progress']];
   const chipX = $('.chips')?.scrollLeft;
+  const mainY = $('main')?.scrollTop;
   app.innerHTML = `<main>${body}</main>${liveBar()}<nav class="tabs">${tabs.map(([k, i, l]) =>
     `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}"><span class="ico">${i}</span>${l}</button>`).join('')}</nav>`;
   if (chipX != null && $('.chips')) $('.chips').scrollLeft = chipX;
@@ -175,6 +177,9 @@ function render() {
       if (d > 0) main.classList.add('enter-fwd'); else if (d < 0) main.classList.add('enter-back');
     }
   }
+  // Back from a day: return to the same place in the month's list
+  if (st.tab === 'history' && st.screen === 'list' && lastView?.startsWith('history/day')) $('main').scrollTop = st.histScroll;
+  if (st.screen === 'day' && view === lastView) $('main').scrollTop = mainY;   // deleting a set must not jump to the top
   lastView = view; swipeNav = false;
   afterRender();
 }
@@ -493,49 +498,56 @@ function recapScreen() {
 }
 
 // ---------- HISTORY ----------
-function historyScreen() {
-  const now = new Date();
-  const m = st.histMonth || new Date(now.getFullYear(), now.getMonth(), 1);
-  st.histMonth = m;
-  const days = new Set(db.sessions.map(s => dayKey(s.start)));
-  let cal = '';
-  if (st.histMode === 'month') {
-    const first = (m.getDay() + 6) % 7; const n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-    let cells = ''; for (let i = 0; i < first; i++) cells += '<span></span>';
-    for (let d = 1; d <= n; d++) {
-      const t = new Date(m.getFullYear(), m.getMonth(), d).getTime(); const k = dayKey(t);
-      cells += `<button data-day="${t}" class="${days.has(k) ? 'has' : ''} ${sameDay(t, Date.now()) ? 'today' : ''} ${st.histDay && sameDay(t, st.histDay) ? 'sel' : ''}">${d}</button>`;
-    }
-    cal = `<div class="cal"><div class="calhead"><button class="iconbtn round" data-act="mprev" aria-label="Previous month">‹</button><b>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="iconbtn round" data-act="mnext" aria-label="Next month">›</button></div>
-      <div class="calgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells}</div></div>`;
-  } else {
-    const ref = st.histDay ? new Date(st.histDay) : now;
-    const mon = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - (ref.getDay() + 6) % 7);
-    let rows = '';
-    for (let i = 0; i < 7; i++) {
-      const t = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i).getTime();
-      const ss = db.sessions.filter(s => sameDay(s.start, t));
-      const sets = ss.reduce((a, s) => a + setsOf(s.id).length, 0), cc = ss.reduce((a, s) => a + cardioOf(s.id).length, 0);
-      rows += `<button class="row" data-day="${t}"><span class="grow">${new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span class="muted">${ss.length ? sets + ' sets' + (cc ? ' · ' + cc + ' cardio' : '') : '—'}</span></button>`;
-    }
-    cal = `<div class="calhead"><button class="iconbtn round" data-act="wprev" aria-label="Previous week">‹</button><b>Week of ${fmtDate(mon)}</b><button class="iconbtn round" data-act="wnext" aria-label="Next week">›</button></div><div class="list">${rows}</div>`;
-  }
-  return `<header class="top"><h1>History</h1></header>
-  <div class="seg" style="margin-bottom:12px">${['month', 'week'].map(k => `<button data-hmode="${k}" class="${st.histMode === k ? 'on' : ''}">${k === 'month' ? 'Month' : 'Week'}</button>`).join('')}</div>
-  ${cal}${st.histDay ? dayDetail(st.histDay) : '<p class="empty">Tap a day to see its workout.</p>'}`;
+// Finished workouts whose entries were all deleted are left out: there is nothing to show
+const loggedSessions = () => {
+  const ids = new Set([...db.sets, ...db.cardio].map(x => x.sid));
+  return db.sessions.filter(s => ids.has(s.id));
+};
+// What a workout trained, most entries first: "Chest", "Chest + Arms", "Chest + Arms +1"
+function workoutTitle(s) {
+  const n = {};
+  for (const x of [...setsOf(s.id), ...cardioOf(s.id)]) { const c = ex(x.eid)?.cat; if (c) n[c] = (n[c] || 0) + 1; }
+  const cats = Object.keys(n).sort((a, b) => n[b] - n[a]);
+  return (cats.slice(0, 2).join(' + ') || 'Workout') + (cats.length > 2 ? ' +' + (cats.length - 2) : '');
 }
-function dayDetail(t) {
-  const ss = db.sessions.filter(s => sameDay(s.start, t)).sort((a, b) => a.start - b.start);
-  if (!ss.length) return `<div class="section-title">${fmtDateLong(t)}</div><p class="empty">No workout.</p>`;
-  return ss.map(s => {
-    const m = sessionSummary(s);
-    const byEx = {}; for (const x of setsOf(s.id)) (byEx[x.eid] = byEx[x.eid] || []).push(x);
-    return `<div class="section-title">${fmtDateLong(s.start)} · ${new Date(s.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
-    <div class="list"><div class="row"><span class="grow"><b>${m.mins} min</b> · ${m.sets} sets · ${fmtW(m.vol).replace(/\.\d+/, '')} lifted${s.effort != null ? ' · ' + EFFORT[s.effort] : ''}${s.end ? '' : ' · <i>in progress</i>'}</span></div>
-    ${Object.entries(byEx).map(([eid, xs]) => `<div class="row exrow">${exLead(ex(eid))}<span class="grow"><span class="exname">${exName(ex(eid))}</span><div class="sub">${xs.map(fmtSet).join(' · ')}</div></span><button class="x" data-delset="${xs[xs.length - 1].id}" aria-label="Delete last set">✕</button></div>`).join('')}
-    ${cardioOf(s.id).map(c => `<div class="row exrow">${exLead(ex(c.eid))}<span class="grow"><span class="exname">${exName(ex(c.eid))}</span><div class="sub">${fmtCardio(c)}</div></span><button class="x" data-delcardio="${c.id}">✕</button></div>`).join('')}
-    </div>`;
-  }).join('') + '<p class="muted">✕ deletes the last set of that exercise.</p>';
+function workoutCounts(s) {
+  const sets = setsOf(s.id).length, cardio = cardioOf(s.id).length;
+  return [sets && plural(sets, 'set'), cardio && cardio + ' cardio'].filter(Boolean).join(' · ');
+}
+function historyScreen() {
+  const now = new Date(), thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const m = st.histMonth || (st.histMonth = thisMonth), next = new Date(m.getFullYear(), m.getMonth() + 1, 1);
+  const all = loggedSessions(), days = new Set(all.map(s => dayKey(s.start)));
+  let cells = '<span></span>'.repeat((m.getDay() + 6) % 7);
+  for (let d = 1; d <= new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); d++) {
+    const t = new Date(m.getFullYear(), m.getMonth(), d).getTime(), has = days.has(dayKey(t));
+    cells += `<button data-day="${t}" class="${has ? 'has' : ''} ${sameDay(t, now) ? 'today' : ''}" ${has ? `aria-label="${fmtDateLong(t)}, workout"` : 'disabled'}>${d}</button>`;
+  }
+  const list = all.filter(s => s.start >= m.getTime() && s.start < next.getTime()).sort((a, b) => b.start - a.start);
+  const month = m.toLocaleDateString(undefined, { month: 'long' });
+  const row = s => `<button class="row wkrow" data-day="${s.start}"><span class="wkdate"><small>${new Date(s.start).toLocaleDateString(undefined, { weekday: 'short' })}</small>${new Date(s.start).getDate()}</span>
+    <span class="grow"><span class="exname">${workoutTitle(s)}</span><div class="sub">${s.end ? sessionMins(s) + ' min' : 'In progress'} · ${workoutCounts(s)}</div></span><span class="chev">›</span></button>`;
+  return `<header class="top"><h1>History</h1></header>
+  <div class="cal"><div class="calhead"><button class="iconbtn round" data-act="mprev" aria-label="Previous month">‹</button><b>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="iconbtn round" data-act="mnext" aria-label="Next month" ${m >= thisMonth ? 'disabled' : ''}>›</button></div>
+    <div class="calgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells}</div></div>
+  ${list.length ? `<div class="section-title">${plural(list.length, 'workout')} in ${month}</div><div class="list">${list.map(row).join('')}</div>`
+    : `<p class="empty">${all.length ? `No workouts in ${month}.` : 'Workouts you log show up here.'}</p>`}`;
+}
+// Everything logged on one day. Edit turns each set into a button that deletes it.
+function dayScreen() {
+  const ss = loggedSessions().filter(s => sameDay(s.start, st.histDay)).sort((a, b) => a.start - b.start);
+  const del = (attr, id, text) => `<button class="delset" ${attr}="${id}" aria-label="Delete ${text}">${text} <i>✕</i></button>`;
+  const exRow = (eid, items) => `<div class="row exrow">${exLead(ex(eid))}<span class="grow"><span class="exname">${exName(ex(eid))}</span>${items}</span></div>`;
+  const items = (xs, attr, fmt) => st.histEdit ? `<div class="delsets">${xs.map(x => del(attr, x.id, fmt(x))).join('')}</div>`
+    : `<div class="sub">${xs.map(x => `<span class="nb">${fmt(x)}</span>`).join(' · ')}</div>`;
+  return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>${new Date(st.histDay).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</h1>
+    <button class="iconbtn" data-act="histedit">${st.histEdit ? 'Done' : 'Edit'}</button></header>
+  ${ss.map(s => {
+    const vol = sessionSummary(s).vol, byEx = {};
+    for (const x of setsOf(s.id)) (byEx[x.eid] = byEx[x.eid] || []).push(x);
+    return `<div class="wkhead"><h2>${workoutTitle(s)}</h2><p>${new Date(s.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${s.end ? sessionMins(s) + ' min' : 'in progress'} · ${workoutCounts(s)}${vol ? ' · ' + fmtW(vol).replace(/\.\d+/, '') + ' lifted' : ''}${s.effort != null ? ' · ' + EFFORT[s.effort] : ''}</p></div>
+    <div class="list">${Object.entries(byEx).map(([eid, xs]) => exRow(eid, items(xs, 'data-delset', fmtSet))).join('')}${cardioOf(s.id).map(c => exRow(c.eid, items([c], 'data-delcardio', fmtCardio))).join('')}</div>`;
+  }).join('')}${st.histEdit ? '<p class="muted">Tap a set to delete it.</p>' : ''}`;
 }
 
 // ---------- PROGRESS ----------
@@ -753,8 +765,7 @@ app.addEventListener('click', ev => {
   if (d.open) return openExercise(d.open);
   if (d.cfield) return go({ cfield: d.cfield });
   if (d.effort) { st.effort = +d.effort; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }  // no redraw: keeps the scroll position
-  if (d.day) return go({ histDay: +d.day });
-  if (d.hmode) return go({ histMode: d.hmode });
+  if (d.day) return go({ histDay: +d.day, screen: 'day', histEdit: false, histScroll: $('main').scrollTop });
   if (d.prog) return go({ progAll: d.prog === 'all' });
   if (d.graph) return go({ screen: 'graph', eid: d.graph });
   if (d.grange) return go({ gRange: d.grange });
@@ -815,8 +826,7 @@ app.addEventListener('click', ev => {
     case 'discard': { const s = recapSession(); if (s) db.sessions = db.sessions.filter(x => x !== s); save(); return go({ screen: 'list' }); }
     case 'mprev': return go({ histMonth: new Date(st.histMonth.getFullYear(), st.histMonth.getMonth() - 1, 1) });
     case 'mnext': return go({ histMonth: new Date(st.histMonth.getFullYear(), st.histMonth.getMonth() + 1, 1) });
-    case 'wprev': return go({ histDay: (st.histDay || Date.now()) - 7 * 86400000 });
-    case 'wnext': return go({ histDay: (st.histDay || Date.now()) + 7 * 86400000 });
+    case 'histedit': return go({ histEdit: !st.histEdit });
     case 'export': return exportData();
     case 'import': return $('#importfile').click();
   }
