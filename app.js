@@ -207,8 +207,9 @@ function equip(e) {
   if (e.kind === 'timed') return { key: 'timed', label: 'Hold', short };
   if (e.kind === 'assisted') return { key: 'assist', label: 'Assisted', short };
   if (e.kind === 'bodyweight') return { key: 'body', label: 'Bodyweight', short };
-  if (/barbell|ez-bar|t-bar|deadlift|squat \(barbell\)|close-grip bench|skull/.test(n)) return { key: 'barbell', label: 'Barbell', short };
-  if (/dumbbell|goblet|hammer|lunge|split squat/.test(n)) return { key: 'dumbbell', label: 'Dumbbell', short };
+  if (/machine/.test(n)) return { key: 'machine', label: 'Machine', short };   // "Hip Thrust Machine" added by hand
+  if (/barbell|ez-bar|t-bar|deadlift|front squat|hip thrust|upright row|preacher|close-grip bench|skull/.test(n)) return { key: 'barbell', label: 'Barbell', short };
+  if (/dumbbell|goblet|hammer|lunge|split squat|overhead tricep/.test(n)) return { key: 'dumbbell', label: 'Dumbbell', short };
   if (/cable|pulldown|pushdown|face pull|seated cable/.test(n)) return { key: 'cable', label: 'Cable', short };
   return { key: 'machine', label: 'Machine', short };
 }
