@@ -218,6 +218,26 @@ function lastLine(e) {
   return x ? 'Last ' + fmtSet(x) : '';
 }
 
+// Arms is one category shown in parts. The part comes from the muscle ratings; an arm exercise
+// added by hand without picking muscles goes by its name, and anything still unclear lands in Other.
+const ARM_PARTS = ['Biceps', 'Triceps', 'Other'];
+function armPart(e) {
+  const m = ratingsOf(e);
+  if (m) {
+    const b = m.biceps || 0, t = m.triceps || 0;
+    return b === t || Math.max(b, t) < (m.forearms || 0) ? 'Other' : b > t ? 'Biceps' : 'Triceps';
+  }
+  if (/tricep|push-?down|skull/i.test(e.name)) return 'Triceps';
+  return /bicep|curl/i.test(e.name) && !/wrist/i.test(e.name) ? 'Biceps' : 'Other';
+}
+// Exercises of one category under their heading, Arms split into its parts. `alone` = the category's own tab.
+function catSections(c, list, rowHtml, alone) {
+  const mine = list.filter(e => e.cat === c);
+  const section = (title, xs) => xs.length ? `${title ? `<div class="section-title">${title}</div>` : ''}<div class="list">${xs.map(rowHtml).join('')}</div>` : '';
+  if (c !== 'Arms') return section(alone ? '' : c, mine);
+  return ARM_PARTS.map(p => section(alone ? p : `${c} · ${p}`, mine.filter(e => armPart(e) === p))).join('');
+}
+
 function todayScreen() {
   const act = activeSession(), res = resumableSession();
   const chips = ['Favorites', ...CATS, 'All'];
@@ -247,8 +267,9 @@ function todayScreen() {
       return `<button class="row exrow" data-open="${e.id}"><span class="eqicon" title="${q.label}">${EQ_ICONS[q.key]}</span><span class="grow"><span class="exname">${esc(q.short)}</span><div class="sub">${q.label}${last ? ' · ' + last : ''}</div></span>${counts[e.id] ? `<span class="badge">${counts[e.id]}</span>` : ''}<span class="muted">›</span></button>`; };
     const add = '<button class="row add" data-act="addex">＋ Add your own exercise</button>';
     if (!list.length) return `<div class="list"><div class="empty">${st.cat === 'Favorites' ? 'No favorites yet. Pick some in Settings → Choose favorites.' : 'Nothing here yet.'}</div>${add}</div>`;
+    if (st.cat === 'Arms') return catSections('Arms', list, rowHtml, true) + `<div class="list">${add}</div>`;
     if (st.cat !== 'Favorites' && st.cat !== 'All') return `<div class="list">${list.map(rowHtml).join('')}${add}</div>`;
-    return CATS.filter(c => list.some(e => e.cat === c)).map(c => `<div class="section-title">${c}</div><div class="list">${list.filter(e => e.cat === c).map(rowHtml).join('')}</div>`).join('') + `<div class="list">${add}</div>`;
+    return CATS.map(c => catSections(c, list, rowHtml)).join('') + `<div class="list">${add}</div>`;
   })()}`;
 }
 
@@ -257,8 +278,8 @@ function pickFavScreen() {
   const first = !db.onboarded;
   return `<header class="top">${first ? '' : '<button class="iconbtn round" data-act="settings" aria-label="Back">‹</button>'}<h1>Pick your favorites</h1></header>
   <p class="muted">Tap the exercises you do. They become your Favorites list, which the app opens to. You can change this later in Settings.</p>
-  ${CATS.map(c => `<div class="section-title">${c}</div><div class="list">${db.exercises.filter(e => e.cat === c && !e.hidden).sort((a, b) => a.order - b.order).map(e =>
-    `<button class="row pf exrow ${st.pf.has(e.id) ? 'on' : ''}" data-pf="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label}</div></span><span class="check">${st.pf.has(e.id) ? '✓' : ''}</span></button>`).join('')}</div>`).join('')}
+  ${CATS.map(c => catSections(c, db.exercises.filter(e => !e.hidden).sort((a, b) => a.order - b.order), e =>
+    `<button class="row pf exrow ${st.pf.has(e.id) ? 'on' : ''}" data-pf="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label}</div></span><span class="check">${st.pf.has(e.id) ? '✓' : ''}</span></button>`)).join('')}
   <div class="stickybar"><button class="btn" data-act="savefav">Save favorites (<span id="pfn">${st.pf.size}</span>)</button></div>`;
 }
 
