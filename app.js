@@ -18,7 +18,7 @@ function freshDb() {
     exercises: window.STARTER_EXERCISES.map(([name, kind, cat, fav], i) =>
       ({ id: 'x' + i, name, kind, cat, fav: !!fav, hidden: false, order: i })),
     sessions: [], sets: [], cardio: [],
-    settings: { wUnit: 'lb', dUnit: 'mi', step: 5 },
+    settings: { wUnit: 'lb', dUnit: 'mi', step: 5, week: 'rolling' },
     lastExport: 0, created: Date.now(),
   };
 }
@@ -507,34 +507,43 @@ function dayDetail(t) {
 
 // ---------- PROGRESS ----------
 function weekStart(t) { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7).getTime(); }
+// The week that Progress shows, as { start, prev, rolling }: sets at or after start are "this week",
+// sets from prev up to start are what it is compared with.
+// Rolling (the default) is today plus the 6 days before it; calendar weeks start on Monday.
+function progressWindow(now = Date.now()) {
+  const rolling = db.settings.week !== 'calendar';
+  const d = new Date(rolling ? now : weekStart(now));
+  const daysBack = n => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n).getTime();
+  return rolling ? { start: daysBack(6), prev: daysBack(13), rolling } : { start: daysBack(0), prev: daysBack(7), rolling };
+}
 // Ratings per exercise: starters by their id (names can be edited), custom ones as set on their edit screen
 const STARTER_RATINGS = Object.fromEntries(window.STARTER_EXERCISES.map(([name], i) => ['x' + i, window.MUSCLE_RATINGS[name]]));
 const ratingsOf = e => e && (STARTER_RATINGS[e.id] || e.muscles);
 function muscleWeeks() {
-  const ws = weekStart(Date.now()), lws = weekStart(ws - 3 * 86400000), sum = xs => muscleWeek(xs, s => ratingsOf(ex(s.eid)));
+  const { start: ws, prev: lws, rolling } = progressWindow(), sum = xs => muscleWeek(xs, s => ratingsOf(ex(s.eid)));
   const now = db.sets.filter(s => s.at >= ws);
-  return { now: sum(now), last: sum(db.sets.filter(s => s.at >= lws && s.at < ws)), any: now.length > 0,
+  return { now: sum(now), last: sum(db.sets.filter(s => s.at >= lws && s.at < ws)), any: now.length > 0, rolling,
     unrated: [...new Set(now.map(s => s.eid))].map(ex).filter(e => e && e.kind !== 'cardio' && !ratingsOf(e)) };
 }
 const heatVar = m => `--heat:${Body3D.color(m.pct / 100)}`;
 const fmtN = n => String(Math.round(n * 100) / 100);
 // Everything under the 3D body: the tapped muscle, or the week's summary, plus the full list
 function muscleInfo() {
-  const { now, last, any, unrated } = muscleWeeks(), all = Object.entries(now).map(([id, m]) => ({ id, ...m })).sort((a, b) => b.pct - a.pct);
+  const { now, last, any, unrated, rolling } = muscleWeeks(), all = Object.entries(now).map(([id, m]) => ({ id, ...m })).sort((a, b) => b.pct - a.pct);
   const sel = st.muscle && now[st.muscle];
   const pills = xs => `<div class="mpills">${xs.map(m => `<button data-muscle="${m.id}" style="${heatVar(m)}"><i></i>${m.label}<b>${m.pct}%</b></button>`).join('')}</div>`;
   let top;
   if (sel) {
     const from = Object.entries(sel.from).sort((a, b) => b[1] - a[1]);
     top = `<div class="logpanel mdetail"><div class="mhead"><h2>${sel.label}</h2><button class="iconbtn" data-muscle="">Close</button></div>
-      <div class="mnum"><b>${fmtN(sel.sets)}</b> of ${sel.target} sets<span>Last week ${fmtN(last[st.muscle].sets)}</span></div>
+      <div class="mnum"><b>${fmtN(sel.sets)}</b> of ${sel.target} sets<span>${rolling ? '7 days before' : 'Last week'}: ${fmtN(last[st.muscle].sets)}</span></div>
       <div class="mbar flat"><span class="track"><span class="fill" style="width:${Math.min(100, sel.pct)}%;${heatVar(sel)}"></span></span><span class="n">${sel.pct}%</span></div>
-      ${from.map(([eid, n]) => { const e = ex(eid), r = ratingsOf(e)[st.muscle]; return `<div class="mfrom"><span>${exName(e)}</span><span>${Math.round(n / r)} × ${r * 100}% = <b>${fmtN(n)}</b></span></div>`; }).join('') || '<p class="muted">Nothing has worked this muscle yet this week.</p>'}
+      ${from.map(([eid, n]) => { const e = ex(eid), r = ratingsOf(e)[st.muscle]; return `<div class="mfrom"><span>${exName(e)}</span><span>${Math.round(n / r)} × ${r * 100}% = <b>${fmtN(n)}</b></span></div>`; }).join('') || `<p class="muted">Nothing has worked this muscle ${rolling ? 'in the last 7 days' : 'yet this week'}.</p>`}
     </div>`;
   } else {
     const hit = all.filter(m => m.pct > 0).slice(0, 3), need = all.filter(m => m.pct < 100 && !hit.includes(m)).reverse().slice(0, 3);
     top = any ? `<div class="logpanel mdetail"><div class="eyebrow">Hit hardest</div>${pills(hit)}${need.length ? `<div class="eyebrow dim">Needs work</div>${pills(need)}` : ''}</div>`
-      : '<div class="logpanel mdetail"><p class="muted">No sets yet this week. The body fills in as you log.</p></div>';
+      : `<div class="logpanel mdetail"><p class="muted">No sets ${rolling ? 'in the last 7 days' : 'yet this week'}. The body fills in as you log.</p></div>`;
   }
   return top + (unrated.length ? `<p class="muted mnote">Not counted, no muscles picked: ${unrated.map(e => esc(e.name)).join(', ')}. Open the exercise and tap Edit to pick them.</p>` : '')
     + `<button class="row rechead list" data-act="togmus"><span class="grow">All muscles<div class="sub">Percent of each weekly target</div></span><span class="chev ${st.musOpen ? 'open' : ''}">›</span></button>`
@@ -550,21 +559,22 @@ function setupBody() {
     onFail: () => { box.remove(); st.musOpen = true; showMuscle(); } });   // no 3D here: the list still has every number
 }
 function progressScreen() {
-  const ws = weekStart(Date.now()), lws = ws - 7 * 86400000;
+  const { start: ws, rolling } = progressWindow();
+  const span = rolling ? 'last 7 days' : 'this week';
   const thisW = db.sessions.filter(s => s.start >= ws), sThis = db.sets.filter(s => s.at >= ws);
-  const sLast = db.sets.filter(s => s.at >= lws && s.at < ws);
-  // streak of consecutive weeks with a workout
+  // streak of consecutive calendar weeks with a workout (in both modes: rolling weeks would shift the count daily)
   const weeks = new Set(db.sessions.map(s => weekStart(s.start)));
-  let streak = 0, w = weeks.has(ws) ? ws : lws;
+  const cw = weekStart(Date.now());
+  let streak = 0, w = weeks.has(cw) ? cw : weekStart(cw - 3 * 86400000);
   while (weeks.has(w)) { streak++; w = weekStart(w - 3 * 86400000); }
   let exs = db.exercises.filter(e => !e.hidden && e.kind !== 'cardio' && (st.progAll || e.fav));
   const recs = exs.map(e => { const b = bestSet(db.sets.filter(s => s.eid === e.id), e.kind); return { e, b }; })
     .sort((x, y) => (!!y.b - !!x.b) || CATS.indexOf(x.e.cat) - CATS.indexOf(y.e.cat));
   return `<header class="top"><h1>Progress</h1></header>
-  <div class="section-title">Muscles this week</div>
+  <div class="section-title">Muscles ${span}</div>
   <div class="bodycard" id="bodybox"><div class="bodytag" id="bodytag">${bodyTag()}</div><button class="bodyflip" data-act="flip">Flip</button><div class="bodykey"><span>None</span><i></i><span>Target</span></div></div>
   <div id="muscleinfo">${muscleInfo()}</div>
-  <div class="tiles"><div class="tile"><b>${thisW.length}</b><span>workouts this week</span></div><div class="tile"><b>${streak}</b><span>week streak</span></div><div class="tile"><b>${sThis.length}</b><span>sets this week</span></div></div>
+  <div class="tiles"><div class="tile"><b>${thisW.length}</b><span>workouts ${span}</span></div><div class="tile"><b>${streak}</b><span>week streak</span></div><div class="tile"><b>${sThis.length}</b><span>sets ${span}</span></div></div>
   <button class="row rechead list" data-act="togrec"><span class="grow">Records<div class="sub">${(n => n + ' personal best' + (n === 1 ? '' : 's'))(recs.filter(r => r.b).length)} · tap to ${st.recOpen ? 'hide' : 'see all'}</div></span><span class="chev ${st.recOpen ? 'open' : ''}">›</span></button>
   ${st.recOpen ? `<div class="calhead" style="justify-content:flex-end;margin-bottom:8px">
     <div class="seg" style="width:170px">${[['fav', 'Favorites'], ['all', 'All']].map(([k, l]) => `<button data-prog="${k}" class="${(k === 'all') === st.progAll ? 'on' : ''}">${l}</button>`).join('')}</div></div>
@@ -643,6 +653,7 @@ function settingsScreen() {
     <label>Weight units</label><div class="seg">${['lb', 'kg'].map(u => `<button data-wunit="${u}" class="${s.wUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
     <label>Distance units</label><div class="seg">${['mi', 'km'].map(u => `<button data-dunit="${u}" class="${s.dUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
     <label>Weight wheel step</label><div class="seg">${steps.map(v => `<button data-step="${v}" class="${s.step === v ? 'on' : ''}">${v} ${s.wUnit}</button>`).join('')}</div>
+    <label>Progress week</label><div class="seg">${[['rolling', 'Last 7 days'], ['calendar', 'Mon to Sun']].map(([k, l]) => `<button data-week="${k}" class="${(s.week === 'calendar') === (k === 'calendar') ? 'on' : ''}">${l}</button>`).join('')}</div>
     <label>Favorites</label><div class="btnrow" style="margin-top:0"><button class="btn secondary" data-act="pickfav">Choose favorites</button></div>
     <label>Backup</label>
     <div class="btnrow"><button class="btn" data-act="export">Export backup</button><button class="btn secondary" data-act="import">Import</button></div>
@@ -706,6 +717,7 @@ app.addEventListener('click', ev => {
   if (d.gfilter) return go({ gFilter: d.gfilter });
   if (d.wunit) { db.settings.wUnit = d.wunit; db.settings.step = d.wunit === 'kg' ? 2.5 : 5; save(); return render(); }
   if (d.dunit) { db.settings.dUnit = d.dunit; save(); return render(); }
+  if (d.week) { db.settings.week = d.week; save(); return render(); }
   if (d.step) { db.settings.step = +d.step; save(); return render(); }
   if (d.unhide) { ex(d.unhide).hidden = false; save(); return render(); }
   if (d.delset) { if (confirm('Delete this set?')) { db.sets = db.sets.filter(s => s.id !== d.delset); save(); render(); } return; }
