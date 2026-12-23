@@ -85,3 +85,11 @@ window.STARTER_EXERCISES = [
   ["Elliptical", "cardio", "Cardio"],
   ["Stair Climber", "cardio", "Cardio"],
 ];
+
+// Ready-made workouts: [name, exercises in order]. Copied into the data once; from then on the user's own edits count.
+window.STARTER_WORKOUTS = [
+  ["Push day", ["Bench Press (Barbell)", "Incline Bench Press (Dumbbell)", "Overhead Press (Barbell)", "Pec Deck / Chest Fly Machine", "Lateral Raise (Dumbbell)", "Tricep Pushdown (Cable)"]],
+  ["Pull day", ["Pull-up", "Lat Pulldown", "Bent-Over Row (Barbell)", "Seated Cable Row", "Face Pull", "Bicep Curl (Dumbbell)"]],
+  ["Leg day", ["Squat (Barbell)", "Romanian Deadlift", "Leg Press", "Leg Extension", "Leg Curl (Seated)", "Calf Raise (Standing)"]],
+  ["Arm/shoulder day", ["Shoulder Press (Dumbbell)", "Lateral Raise (Dumbbell)", "Rear Delt Fly Machine", "Bicep Curl (Barbell)", "Hammer Curl", "Tricep Pushdown (Cable)", "Overhead Tricep Extension"]],
+];

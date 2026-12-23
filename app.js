@@ -22,9 +22,17 @@ function freshDb() {
     lastExport: 0, created: Date.now(),
   };
 }
+// Saved workouts came after the first version: older data and older backups get the ready-made days once
+function addPlans(d) {
+  if (!Array.isArray(d.plans)) {
+    const idOf = name => 'x' + window.STARTER_EXERCISES.findIndex(e => e[0] === name);
+    d.plans = window.STARTER_WORKOUTS.map(([name, list], i) => ({ id: 'p' + i, name, ex: list.map(idOf).filter(id => d.exercises.some(e => e.id === id)) }));
+  }
+  return d;
+}
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch (e) {}
-  return freshDb();
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return addPlans(d); } catch (e) {}
+  return addPlans(freshDb());
 }
 let db = load();
 function save() {
@@ -90,15 +98,34 @@ function autoFinish() {
 const sessionMins = s => Math.max(1, Math.round(((s.end || Date.now()) - s.start - (s.paused || 0)) / 60000));
 function resumeSession(s) {
   const now = Date.now();
-  s.paused = (s.paused || 0) + (now - s.end); s.resumed = now; s.end = null; delete s.auto; save();
+  s.paused = (s.paused || 0) + (now - s.end); s.resumed = now; s.end = null; delete s.auto; delete db.next; save();
+  st.cat = currentPlan() ? 'Plan' : 'Favorites';
 }
 // The workout the recap shows. Kept by id, so it still opens if the workout has already ended.
 const recapSession = () => db.sessions.find(s => s.id === st.sid) || activeSession();
 function ensureSession() {
   let s = activeSession();
-  if (!s) { s = { id: uid(), start: Date.now(), end: null }; db.sessions.push(s); }
+  if (!s) {
+    const p = currentPlan();
+    s = { id: uid(), start: Date.now(), end: null }; if (p) s.plan = { id: p.id, name: p.name };
+    delete db.next; db.sessions.push(s);
+  }
   return s;
 }
+// The saved workout in use. Before the first set the choice waits in db.next (for today only);
+// after that it belongs to the running workout, so finishing goes back to no workout.
+function currentPlan() {
+  const s = activeSession(), c = s ? s.plan : db.next && sameDay(db.next.at, Date.now()) ? db.next : null;
+  return (c && db.plans.find(p => p.id === c.id)) || null;
+}
+function choosePlan(p) {
+  const s = activeSession();
+  if (s) { if (p) s.plan = { id: p.id, name: p.name }; else delete s.plan; }
+  else if (p) db.next = { id: p.id, name: p.name, at: Date.now() };
+  else delete db.next;
+  save();
+}
+const planExercises = p => p.ex.map(ex).filter(e => e && !e.hidden);
 function resumableSession() {
   if (activeSession()) return null;
   const ended = db.sessions.filter(s => s.end).sort((a, b) => b.end - a.end)[0];
@@ -137,7 +164,7 @@ const app = document.getElementById('app');
 function go(patch) { Object.assign(st, patch); render(); }
 
 // Screen depth for transitions: deeper = slides in from the right
-const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, day: 1, log: 2, recap: 2, pickfav: 2, edit: 3 };
+const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, day: 1, log: 2, recap: 2, pickfav: 2, edit: 3, plans: 1, planedit: 2 };
 let lastView = null, swipeNav = false;
 function render() {
   autoFinish();
@@ -145,6 +172,7 @@ function render() {
   if (st.screen === 'workout' && !activeSession()) { const s = resumableSession(); st.screen = s ? 'recap' : 'list'; if (s) { st.sid = s.id; st.effort = s.effort ?? null; } }
   if (st.screen === 'recap' && !recapSession()) st.screen = 'list';
   if (st.screen === 'day' && !loggedSessions().some(s => sameDay(s.start, st.histDay))) st.screen = 'list';   // its last set was deleted
+  if (st.cat === 'Plan' && !currentPlan()) st.cat = 'Favorites';   // that workout ended or was deleted
   let body = '';
   if (st.tab === 'today' && (st.screen === 'pickfav' || (!db.onboarded && st.screen === 'list'))) body = pickFavScreen();
   else if (st.tab === 'today') {
@@ -153,6 +181,8 @@ function render() {
       : st.screen === 'recap' ? recapScreen()
       : st.screen === 'edit' ? editScreen()
       : st.screen === 'settings' ? settingsScreen()
+      : st.screen === 'plans' ? plansScreen()
+      : st.screen === 'planedit' ? planEditScreen()
       : todayScreen();
   } else if (st.tab === 'history') body = st.screen === 'day' ? dayScreen() : historyScreen();
   else if (st.tab === 'progress') body = st.screen === 'graph' ? graphScreen() : progressScreen();
@@ -239,8 +269,8 @@ function catSections(c, list, rowHtml, alone) {
 }
 
 function todayScreen() {
-  const act = activeSession(), res = resumableSession();
-  const chips = ['Favorites', ...CATS, 'All'];
+  const act = activeSession(), res = resumableSession(), plan = currentPlan();
+  const chips = [...(plan ? ['Plan'] : []), 'Favorites', ...CATS, 'All'];
   let list = db.exercises.filter(e => !e.hidden);
   if (st.cat === 'Favorites') list = list.filter(e => e.fav);
   else if (st.cat !== 'All') list = list.filter(e => e.cat === st.cat);
@@ -261,11 +291,13 @@ function todayScreen() {
     <button class="iconbtn round" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
   ${banner}
   ${res ? `<div class="banner"><span class="grow">${res.auto ? 'Ended by itself' : 'Finished'} at ${fmtClock(res.end)}</span><button class="quiet" data-act="viewrecap">Recap</button><button data-act="resume">Resume</button></div>` : ''}
-  <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c}</button>`).join('')}</div>
+  <div class="list"><button class="row exrow" data-act="plans"><span class="eqicon">${PLAN_ICON}</span><span class="grow"><span class="exname">${plan ? esc(plan.name) : 'No workout'}</span><div class="sub">${act ? 'This workout' : plan ? 'Starts with your first set' : 'Start a workout'}</div></span><span class="muted">${plan ? 'Change' : 'Choose'} ›</span></button></div>
+  <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c === 'Plan' ? esc(plan.name) : c}</button>`).join('')}</div>
   ${(() => {
     const rowHtml = e => { const q = equip(e), last = lastLine(e);
       return `<button class="row exrow" data-open="${e.id}"><span class="eqicon" title="${q.label}">${EQ_ICONS[q.key]}</span><span class="grow"><span class="exname">${esc(q.short)}</span><div class="sub">${q.label}${last ? ' · ' + last : ''}</div></span>${counts[e.id] ? `<span class="badge">${counts[e.id]}</span>` : ''}<span class="muted">›</span></button>`; };
     const add = '<button class="row add" data-act="addex">＋ Add your own exercise</button>';
+    if (st.cat === 'Plan') return `<div class="list">${planExercises(plan).map(rowHtml).join('') || '<div class="empty">No exercises in this workout.</div>'}<button class="row add" data-planedit="${plan.id}">Edit this workout</button></div>`;
     if (!list.length) return `<div class="list"><div class="empty">${st.cat === 'Favorites' ? 'No favorites yet. Pick some in Settings → Choose favorites.' : 'Nothing here yet.'}</div>${add}</div>`;
     if (st.cat === 'Arms') return catSections('Arms', list, rowHtml, true) + `<div class="list">${add}</div>`;
     if (st.cat !== 'Favorites' && st.cat !== 'All') return `<div class="list">${list.map(rowHtml).join('')}${add}</div>`;
@@ -281,6 +313,51 @@ function pickFavScreen() {
   ${CATS.map(c => catSections(c, db.exercises.filter(e => !e.hidden).sort((a, b) => a.order - b.order), e =>
     `<button class="row pf exrow ${st.pf.has(e.id) ? 'on' : ''}" data-pf="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label}</div></span><span class="check">${st.pf.has(e.id) ? '✓' : ''}</span></button>`)).join('')}
   <div class="stickybar"><button class="btn" data-act="savefav">Save favorites (<span id="pfn">${st.pf.size}</span>)</button></div>`;
+}
+
+// ---------- SAVED WORKOUTS ----------
+const PLAN_ICON = ic24('<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4V2.5h6V4M9 10h6M9 15h6"/>');
+const PENCIL = ic24('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
+function plansScreen() {
+  const cur = currentPlan();
+  const row = (id, name, sub, on, edit) => `<div class="row pf exrow planrow ${on ? 'on' : ''}"><button class="planpick" data-plan="${id}"><span class="check">${on ? '✓' : ''}</span><span class="grow"><span class="exname">${esc(name)}</span><div class="sub">${sub}</div></span></button>${edit ? `<button class="iconbtn round" data-planedit="${id}" aria-label="Edit ${esc(name)}">${PENCIL}</button>` : ''}</div>`;
+  return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>${activeSession() ? 'Change workout' : 'Start a workout'}</h1></header>
+  <div class="list">${row('', 'No workout', 'Pick exercises as you go', !cur)}</div>
+  <div class="section-title">Your workouts</div>
+  <div class="list">${db.plans.map(p => row(p.id, p.name, plural(planExercises(p).length, 'exercise'), p === cur, true)).join('')}<button class="row add" data-act="newplan">＋ New custom workout</button></div>`;
+}
+// Edits a copy (st.pl), so going back without saving changes nothing. The numbers are the order in the workout.
+function planEditScreen() {
+  const p = st.pl;
+  return `<header class="top"><button class="iconbtn round" data-act="planback" aria-label="Back">‹</button><h1>${p.id ? 'Edit workout' : 'New workout'}</h1></header>
+  <div class="form"><label>Name</label><input type="text" id="p-name" value="${esc(p.name)}" placeholder="e.g. Upper body" autocomplete="off"></div>
+  <p class="muted">Tap exercises in the order you want them. Tap again to remove one.</p>
+  ${CATS.map(c => catSections(c, db.exercises.filter(e => !e.hidden).sort((a, b) => a.order - b.order), e =>
+    `<button class="row pf exrow" data-planex="${e.id}">${exLead(e)}<span class="grow"><span class="exname">${exName(e)}</span><div class="sub">${equip(e).label}</div></span><span class="check"></span></button>`)).join('')}
+  ${p.id ? '<div class="btnrow"><button class="btn danger" data-act="delplan">Delete this workout</button></div>' : ''}
+  <div class="stickybar"><button class="btn" data-act="saveplan">Save workout (<span id="pln"></span>)</button></div>`;
+}
+// Fills in the order numbers without a redraw, which would lose the typed name and the scroll position
+function numberPlan() {
+  if (st.screen !== 'planedit') return;
+  const ids = planExercises(st.pl).map(e => e.id);
+  document.querySelectorAll('[data-planex]').forEach(b => {
+    const n = ids.indexOf(b.dataset.planex) + 1;
+    b.classList.toggle('on', n > 0); b.querySelector('.check').textContent = n || '';
+  });
+  $('#pln').textContent = ids.length;
+}
+function savePlan() {
+  const name = $('#p-name').value.trim(); if (!name) return toast('Give it a name');
+  if (!planExercises(st.pl).length) return toast('Pick at least one exercise');
+  const old = db.plans.find(p => p.id === st.pl.id);
+  if (old) {
+    Object.assign(old, { name, ex: st.pl.ex });
+    if (currentPlan() === old) choosePlan(old);   // a running workout takes the new name
+    save(); toast('Workout saved'); return go({ screen: st.plFrom });
+  }
+  const p = { id: uid(), name, ex: st.pl.ex };
+  db.plans.push(p); choosePlan(p); toast(name + ' saved'); go({ screen: 'list', cat: 'Plan' });
 }
 
 // ---------- LOG ----------
@@ -441,7 +518,7 @@ function logCardio() {
 // ---------- EDIT / ADD EXERCISE ----------
 const MRATE = [0, 1, 0.5];   // tapping a muscle cycles: off, main, helper
 function editScreen() {
-  const e = st.editId ? ex(st.editId) : { name: '', kind: 'weighted', cat: st.cat in { Favorites: 1, All: 1 } ? 'Chest' : st.cat, hidden: false };
+  const e = st.editId ? ex(st.editId) : { name: '', kind: 'weighted', cat: st.cat in { Favorites: 1, All: 1, Plan: 1 } ? 'Chest' : st.cat, hidden: false };
   const used = st.editId && (db.sets.some(s => s.eid === e.id) || db.cardio.some(c => c.eid === e.id));
   return `<header class="top"><button class="iconbtn round" data-act="${st.editId ? 'backlog' : 'back'}" aria-label="Back">‹</button><h1>${st.editId ? 'Edit exercise' : 'New exercise'}</h1></header>
   <div class="form">
@@ -475,7 +552,7 @@ function liveBar() {
   const s = activeSession();
   if (!s || !db.onboarded || !['list', 'graph'].includes(st.screen)) return '';
   const n = setsOf(s.id).length + cardioOf(s.id).length;
-  return `<div class="livebar"><button class="livemain" data-act="workout"><span class="livedot"></span><span class="grow"><b>Workout in progress</b><span class="sub"><span data-livemin>${sessionMins(s)}</span> min · ${n} logged · See all ›</span></span></button><button class="pillbtn" data-act="finish">Finish</button></div>`;
+  return `<div class="livebar"><button class="livemain" data-act="workout"><span class="livedot"></span><span class="grow"><b>${s.plan ? esc(s.plan.name) : 'Workout in progress'}</b><span class="sub"><span data-livemin>${sessionMins(s)}</span> min · ${n} logged · See all ›</span></span></button><button class="pillbtn" data-act="finish">Finish</button></div>`;
 }
 function workoutScreen() {
   const s = activeSession(), m = sessionSummary(s);
@@ -524,8 +601,9 @@ const loggedSessions = () => {
   const ids = new Set([...db.sets, ...db.cardio].map(x => x.sid));
   return db.sessions.filter(s => ids.has(s.id));
 };
-// What a workout trained, most entries first: "Chest", "Chest + Arms", "Chest + Arms +1"
+// HTML: the saved workout's name, or what was trained, most entries first: "Chest", "Chest + Arms", "Chest + Arms +1"
 function workoutTitle(s) {
+  if (s.plan) return esc(s.plan.name);
   const n = {};
   for (const x of [...setsOf(s.id), ...cardioOf(s.id)]) { const c = ex(x.eid)?.cat; if (c) n[c] = (n[c] || 0) + 1; }
   const cats = Object.keys(n).sort((a, b) => n[b] - n[a]);
@@ -761,7 +839,7 @@ function importData(file) {
       const d = JSON.parse(r.result);
       if (!d || d.v !== 1 || !Array.isArray(d.sets) || !Array.isArray(d.exercises)) throw new Error('not a gym tracker backup');
       if (!confirm(`Replace all data on this phone with this backup? (${d.sets.length} sets, ${d.sessions.length} workouts)`)) return;
-      db = d; save(); toast('Backup imported'); go({ tab: 'today', screen: 'list' });
+      db = addPlans(d); save(); toast('Backup imported'); go({ tab: 'today', screen: 'list', cat: currentPlan() ? 'Plan' : 'Favorites' });
     } catch (e) { toast('Import failed: ' + e.message); }
   };
   r.readAsText(file);
@@ -769,7 +847,7 @@ function importData(file) {
 
 // ---------- events ----------
 function afterRender() {
-  setupWheel(); setupGraph(); setupBody();
+  setupWheel(); setupGraph(); setupBody(); numberPlan();
   const f = $('#importfile'); if (f) f.onchange = () => f.files[0] && importData(f.files[0]);
 }
 app.addEventListener('click', ev => {
@@ -783,6 +861,12 @@ app.addEventListener('click', ev => {
     const on = !st.pf.has(d.pf); on ? st.pf.add(d.pf) : st.pf.delete(d.pf);
     b.classList.toggle('on', on); b.querySelector('.check').textContent = on ? '✓' : ''; $('#pfn').textContent = st.pf.size; return;
   }
+  if (d.plan != null) {
+    const p = db.plans.find(x => x.id === d.plan); choosePlan(p);
+    return go({ screen: 'list', cat: p ? 'Plan' : 'Favorites' });
+  }
+  if (d.planedit) { const p = db.plans.find(x => x.id === d.planedit); return go({ pl: { ...p, ex: [...p.ex] }, plFrom: st.screen, screen: 'planedit' }); }
+  if (d.planex) { const x = st.pl.ex, i = x.indexOf(d.planex); i < 0 ? x.push(d.planex) : x.splice(i, 1); return numberPlan(); }
   if (d.open) return openExercise(d.open);
   if (d.cfield) return go({ cfield: d.cfield });
   if (d.effort) { st.effort = +d.effort; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }  // no redraw: keeps the scroll position
@@ -805,6 +889,14 @@ app.addEventListener('click', ev => {
   switch (a) {
     case 'back': return go({ screen: st.screen === 'log' ? st.from : st.screen === 'recap' && activeSession() ? 'workout' : 'list' });
     case 'workout': return go({ tab: 'today', screen: 'workout' });
+    case 'plans': return go({ screen: 'plans' });
+    case 'newplan': return go({ pl: { id: null, name: '', ex: [] }, plFrom: 'plans', screen: 'planedit' });
+    case 'planback': return go({ screen: st.plFrom });
+    case 'saveplan': return savePlan();
+    case 'delplan': {
+      if (!confirm(`Delete "${st.pl.name}"? Your logged sets stay.`)) return;
+      db.plans = db.plans.filter(p => p.id !== st.pl.id); save(); toast('Workout deleted'); return go({ screen: 'plans' });
+    }
     case 'tolist': return go({ screen: 'list' });
     case 'backlog': return go({ screen: 'log' });
     case 'progback': return go({ screen: 'list' });
@@ -894,6 +986,7 @@ const swEnd = () => {
 document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
+if (currentPlan()) st.cat = 'Plan';   // reopened during a saved workout
 render();
 window.startDevCodes?.({ app, st, ex, toast, isOn: () => !!db.settings.dev });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
