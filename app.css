@@ -288,3 +288,11 @@ main.fresh .gline { stroke-dasharray: 1; animation: draw var(--m-chart) ease-out
 main.fresh .gdot { animation: fadeIn .2s ease-out both; animation-delay: var(--m-chart); }
 @keyframes fadeIn { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; } }
+
+/* Menu codes (Settings → Menu codes), drawn by devcodes.js */
+.devlayer { position: fixed; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; }
+.devlayer span { position: absolute; padding: 1px 3px; border-radius: 4px; background: var(--dev-button); color: var(--dev-text); font: 700 9px/12px var(--font-mono); white-space: nowrap; }
+.devlayer span.area { background: var(--dev-area); }
+.devpill { position: fixed; right: 12px; z-index: 8; min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: var(--dev-button); color: var(--dev-text); font: 700 12px var(--font-mono); box-shadow: var(--shadow); }
+.devpill.on { background: var(--text); }
+#app:has(~ .devpill) main { padding-bottom: 72px; }   /* room to scroll buttons clear of the pill */

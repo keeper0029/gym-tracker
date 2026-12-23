@@ -56,6 +56,9 @@
   --body-3: #ffd23f;
   --body-4: #ff3b1f;
   --body-h: 440px;
+  --dev-button: #ffe14d;         /* menu codes: buttons */
+  --dev-area: #7cc4ff;           /* menu codes: panels */
+  --dev-text: #101012;
   --last-week: rgba(255, 255, 255, .45);
 
   /* Type: light sans for content, monospace caps for labels and buttons */
