@@ -184,7 +184,7 @@ function render() {
       : st.screen === 'plans' ? plansScreen()
       : st.screen === 'planedit' ? planEditScreen()
       : todayScreen();
-  } else if (st.tab === 'history') body = st.screen === 'day' ? dayScreen() : historyScreen();
+  } else if (st.tab === 'history') body = st.screen === 'day' ? dayScreen() : st.screen === 'recap' ? recapScreen() : historyScreen();
   else if (st.tab === 'progress') body = st.screen === 'graph' ? graphScreen() : progressScreen();
 
   const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -194,8 +194,8 @@ function render() {
     ['progress', ic('<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'), 'Progress']];
   const chipX = $('.chips')?.scrollLeft;
   const mainY = $('main')?.scrollTop;
-  app.innerHTML = `<main>${body}</main><div class="dock">${liveBar()}<nav class="tabs">${tabs.map(([k, i, l]) =>
-    `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}" aria-label="${l}"${st.tab === k ? ' aria-current="page"' : ''}><span class="ico">${i}</span><span class="lbl">${l}</span></button>`).join('')}</nav></div>`;
+  app.innerHTML = `<main>${body}</main><div class="dock"><nav class="tabs">${tabs.map(([k, i, l]) =>
+    `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}" aria-label="${l}"${st.tab === k ? ' aria-current="page"' : ''}><span class="ico">${i}${k === 'today' && st.tab !== k && activeSession() ? '<span class="livedot"></span>' : ''}</span><span class="lbl">${l}</span></button>`).join('')}</nav></div>`;
   if (chipX != null && $('.chips')) $('.chips').scrollLeft = chipX;
   // Motion: only when the view changed (not on re-renders of the same screen)
   const view = st.tab + '/' + st.screen + '/' + (st.screen === 'list' ? '' : st.eid);
@@ -270,7 +270,7 @@ function catSections(c, list, rowHtml, alone) {
 }
 
 function todayScreen() {
-  const act = activeSession(), res = resumableSession(), plan = currentPlan();
+  const act = activeSession(), plan = currentPlan();
   const chips = ['Favorites', ...(plan ? ['Plan'] : []), ...CATS, 'All'];
   let list = db.exercises.filter(e => !e.hidden);
   if (st.cat === 'Favorites') list = list.filter(e => e.fav);
@@ -289,10 +289,9 @@ function todayScreen() {
 
   return `
   <header class="top"><h1>Today</h1>
+    ${act ? `<button class="livebtn" data-act="workout" aria-label="Workout in progress"><span class="livedot"></span><span><span data-livemin>${sessionMins(act)}</span> min</span></button>` : `<button class="iconbtn round" data-act="plans" aria-label="Start a workout">${WORKOUT_ICON}</button>`}
     <button class="iconbtn round" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
   ${banner}
-  ${res ? `<div class="banner"><span class="grow">${res.auto ? 'Ended by itself' : 'Finished'} at ${fmtClock(res.end)}</span><button class="quiet" data-act="viewrecap">Recap</button><button data-act="resume">Resume</button></div>` : ''}
-  <div class="list slim"><button class="row" data-act="plans"><span class="slimicon">${PLAN_ICON}</span><span class="grow exname">${plan ? esc(plan.name) : 'Freestyle'}</span><span class="muted">${plan ? 'Change' : 'Choose workout'} ›</span></button></div>
   <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c === 'Plan' ? esc(plan.name) : c}</button>`).join('')}</div>
   ${(() => {
     const rowHtml = e => { const q = equip(e), last = lastLine(e);
@@ -317,7 +316,7 @@ function pickFavScreen() {
 }
 
 // ---------- SAVED WORKOUTS ----------
-const PLAN_ICON = ic24('<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4V2.5h6V4M9 10h6M9 15h6"/>');
+const WORKOUT_ICON = ic24('<path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z"/>');   // play: start a workout
 const PENCIL = ic24('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
 function plansScreen() {
   const cur = currentPlan();
@@ -551,18 +550,13 @@ function saveExercise() {
 // ---------- ACTIVE WORKOUT ----------
 const fmtClock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-// Sits above the tabs while a workout is open, so it is always clear one is running and Finish is always in reach
-function liveBar() {
-  const s = activeSession();
-  if (!s || !db.onboarded || !['list', 'graph'].includes(st.screen)) return '';
-  const n = setsOf(s.id).length + cardioOf(s.id).length;
-  return `<div class="livebar"><button class="livemain" data-act="workout"><span class="livedot"></span><span class="grow"><b>${s.plan ? esc(s.plan.name) : 'Workout in progress'}</b><span class="sub"><span data-livemin>${sessionMins(s)}</span> min · ${n} logged · See all ›</span></span></button><button class="pillbtn" data-act="finish">Finish</button></div>`;
-}
+// Opened from the live button beside the gear on Today
 function workoutScreen() {
-  const s = activeSession(), m = sessionSummary(s);
+  const s = activeSession(), m = sessionSummary(s), plan = currentPlan();
   return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>Your workout</h1></header>
   <div class="livecard"><div class="livehead"><span class="livedot"></span>In progress · started ${fmtClock(s.start)}</div>
     <div class="stats"><span><b data-livemin>${m.mins}</b>min</span><span><b>${m.exercises}</b>${m.exercises === 1 ? 'exercise' : 'exercises'}</span><span><b>${m.sets}</b>${m.sets === 1 ? 'set' : 'sets'}</span><span><b>${fmtW(m.vol).replace(/\.\d+/, '')}</b>lifted</span></div></div>
+  <div class="list slim"><button class="row" data-act="plans"><span class="grow exname">${plan ? esc(plan.name) : 'Freestyle'}</span><span class="muted">Change workout ›</span></button></div>
   <div class="list">${m.lines.map(l => `<button class="row exrow worow" data-open="${l.e.id}">${exLead(l.e)}<span class="grow"><span class="exname">${exName(l.e)}${l.pr ? ' <span class="pr">PR ★</span>' : ''}</span><span class="setlist">${l.items.map(t => `<span>${t}</span>`).join('')}</span></span><span class="muted">›</span></button>`).join('')}
     ${m.lines.length ? '' : '<div class="empty">Nothing logged yet.</div>'}<button class="row add" data-act="tolist">＋ Add an exercise</button></div>
   <div class="btnrow"><button class="btn" data-act="finish">Finish workout</button></div>`;
@@ -618,7 +612,7 @@ function workoutCounts(s) {
   return [sets && plural(sets, 'set'), cardio && cardio + ' cardio'].filter(Boolean).join(' · ');
 }
 function historyScreen() {
-  const now = new Date(), thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const res = resumableSession(), now = new Date(), thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const m = st.histMonth || (st.histMonth = thisMonth), next = new Date(m.getFullYear(), m.getMonth() + 1, 1);
   const all = loggedSessions(), days = new Set(all.map(s => dayKey(s.start)));
   let cells = '<span></span>'.repeat((m.getDay() + 6) % 7);
@@ -631,6 +625,7 @@ function historyScreen() {
   const row = s => `<button class="row wkrow" data-day="${s.start}"><span class="wkdate"><small>${new Date(s.start).toLocaleDateString(undefined, { weekday: 'short' })}</small>${new Date(s.start).getDate()}</span>
     <span class="grow"><span class="exname">${workoutTitle(s)}</span><div class="sub">${s.end ? sessionMins(s) + ' min' : 'In progress'} · ${workoutCounts(s)}</div></span><span class="chev">›</span></button>`;
   return `<header class="top"><h1>History</h1></header>
+  ${res ? `<div class="banner"><span class="grow">${res.auto ? 'Ended by itself' : 'Finished'} at ${fmtClock(res.end)}</span><button class="quiet" data-act="viewrecap">Recap</button><button data-act="resume">Resume</button></div>` : ''}
   <div class="cal"><div class="calhead"><button class="iconbtn round" data-act="mprev" aria-label="Previous month">‹</button><b>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="iconbtn round" data-act="mnext" aria-label="Next month" ${m >= thisMonth ? 'disabled' : ''}>›</button></div>
     <div class="calgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells}</div></div>
   ${list.length ? `<div class="section-title">${plural(list.length, 'workout')} in ${month}</div><div class="list">${list.map(row).join('')}</div>`
@@ -910,7 +905,7 @@ app.addEventListener('click', ev => {
   switch (a) {
     case 'back':
       if (st.screen === 'log' && st.from === 'progress') { go({ tab: 'progress', screen: 'list' }); $('main').scrollTop = st.progScroll; return; }
-      return go({ screen: st.screen === 'log' ? st.from : st.screen === 'recap' && activeSession() ? 'workout' : 'list' });
+      return go({ screen: st.screen === 'log' ? st.from : ['recap', 'plans'].includes(st.screen) && activeSession() ? 'workout' : 'list' });
     case 'workout': return go({ tab: 'today', screen: 'workout' });
     case 'plans': return go({ screen: 'plans' });
     case 'newplan': return go({ pl: { id: null, name: '', ex: [] }, plFrom: 'plans', screen: 'planedit' });
@@ -935,7 +930,7 @@ app.addEventListener('click', ev => {
     }
     case 'finish': case 'viewrecap': {
       const s = activeSession() || resumableSession(); if (!s) return render();
-      return go({ tab: 'today', screen: 'recap', sid: s.id, effort: s.effort ?? null });
+      return go({ tab: s.end ? 'history' : 'today', screen: 'recap', sid: s.id, effort: s.effort ?? null });
     }
     case 'resume': {
       const s = resumableSession(); if (!s) return render();
@@ -957,7 +952,7 @@ app.addEventListener('click', ev => {
     }
     case 'savews': {
       const s = recapSession(); if (s) { if (!s.end) s.end = Date.now(); delete s.auto; s.effort = st.effort; save(); }
-      toast('Workout saved'); return go({ screen: 'list', cat: st.cat });
+      toast('Workout saved'); return go({ tab: 'history', screen: 'list', histMonth: null });   // where the finished card with Resume is
     }
     case 'discard': { const s = recapSession(); if (s) db.sessions = db.sessions.filter(x => x !== s); save(); return go({ screen: 'list' }); }
     case 'mprev': return go({ histMonth: new Date(st.histMonth.getFullYear(), st.histMonth.getMonth() - 1, 1) });
