@@ -252,7 +252,7 @@ main.over { position: absolute; margin: 0; z-index: 3; overflow: hidden; }
 .sheet, .peekdim { position: absolute; inset: 0; pointer-events: none; }
 .sheet { z-index: 2; background: var(--bg); background-image: var(--bg-image); box-shadow: var(--sheet-shadow); }
 .peekdim { z-index: 1; background: #000; opacity: 0; }
-main.over, main.under, .sheet, .peekdim { will-change: transform, opacity; }
+main.over, main.under, .sheet, .peekdim { will-change: transform; }
 main.over *, main.under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }   /* blur is too slow to move */
 
 /* Exercise rows: equipment icon tile + short name + equipment / last numbers */

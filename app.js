@@ -165,7 +165,7 @@ function go(patch) { if (peek?.ready) endPeek(); Object.assign(st, patch); rende
 
 // Screen depth for transitions: deeper = slides in from the right
 const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, day: 1, log: 2, recap: 2, pickfav: 2, edit: 3, plans: 1, planedit: 2 };
-let lastView = null, lastKey = '', swipeNav = false;
+let lastView = null, lastKey = '';
 let peek = null;           // a swipe back in progress: the old screen lies on top of the one it goes back to
 const scrollPos = {};      // where each screen was scrolled to, so going back lands in the same place
 function render() {
@@ -208,14 +208,14 @@ function render() {
     const [pt, ps] = lastView.split('/'), main = $('main');
     if (!peek) main.classList.add('fresh');   // charts are already drawn when a swipe uncovers them
     const d = (DEPTH[st.screen] ?? 0) - (DEPTH[ps] ?? 0);
-    if (!swipeNav && !peek && pt === st.tab) {
+    if (!peek && pt === st.tab) {
       if (d > 0) main.classList.add('enter-fwd'); else if (d < 0) main.classList.add('enter-back');
     }
     const was = scrollPos[key];
     if (was && (pt === st.tab ? d < 0 : ps === 'log' && st.tab === 'progress')) { main.scrollTop = was.y; if (was.x != null && $('.chips')) $('.chips').scrollLeft = was.x; }
   }
   if (st.screen === 'day' && view === lastView) $('main').scrollTop = mainY;   // deleting a set must not jump to the top
-  lastView = view; lastKey = key; swipeNav = false;
+  lastView = view; lastKey = key;
   afterRender();
 }
 
@@ -970,17 +970,11 @@ app.addEventListener('click', ev => {
 });
 // Going back, by swiping right from the left edge (like iOS) or tapping "‹".
 // The real previous screen is drawn underneath first, so it is there while the finger moves.
-// Styles take p from 0 (old screen in place) to 1 (gone).
-const LOOKS = {
-  slide: (p, W) => ({ over: `translate3d(${p * W}px,0,0)`, under: `translate3d(${(p - 1) * .28 * W}px,0,0)`, dim: (1 - p) * .5 }),
-  card: (p, W) => ({ over: `translate3d(${p * W * 1.05}px,0,0) scale(${1 - .12 * p})`, under: `scale(${.92 + .08 * p})`, dim: (1 - p) * .6, radius: 32 }),
-  fade: (p, W) => ({ over: `translate3d(${p * W}px,0,0)`, under: `scale(${.96 + .04 * p})`, dim: 0, overFade: 1 - p, underFade: p, noSheet: true }),
-};
 const backBtn = () => { const b = app.querySelector('header.top .iconbtn:first-child'); return b?.textContent.trim().startsWith('‹') ? b : null; };
 function startPeek() {
   const btn = backBtn(), over = $('main'), dock = $('.dock'), el = c => Object.assign(document.createElement('div'), { className: c });
   const box = { top: over.offsetTop, left: over.offsetLeft, width: over.offsetWidth, height: over.offsetHeight }, y = over.scrollTop;
-  peek = { over, dock, st: { ...st }, view: lastView, key: lastKey, look: LOOKS[window.SWIPE_LOOK] || LOOKS.slide, sheet: el('sheet'), dim: el('peekdim') };
+  peek = { over, dock, st: { ...st }, view: lastView, key: lastKey, sheet: el('sheet'), dim: el('peekdim') };
   btn.dispatchEvent(new MouseEvent('click', { bubbles: true }));   // draws the previous screen before the old one
   peek.under = $('main'); peek.newDock = $('.dock');
   peek.newDock.style.display = 'none';
@@ -988,16 +982,16 @@ function startPeek() {
   over.classList.add('over'); peek.under.classList.add('under');
   for (const k in box) over.style[k] = box[k] + 'px';
   over.scrollTop = y;
-  over.style.transformOrigin = `50% ${app.clientHeight / 2 - box.top}px`;   // scales together with the sheet
   app.append(peek.dim, peek.sheet);
   peek.ready = true; movePeek(0);
 }
+// p: 0 = old screen in place, 1 = gone. The previous screen follows at a slower pace and brightens.
 function movePeek(p, trans = 'none') {
-  const { over, under, sheet, dim, look } = peek, s = look(p, app.clientWidth);
+  const { over, under, sheet, dim } = peek, W = app.clientWidth;
   for (const x of [over, under, sheet, dim]) x.style.transition = trans;
-  over.style.transform = sheet.style.transform = s.over; under.style.transform = s.under;
-  over.style.opacity = s.overFade ?? 1; under.style.opacity = s.underFade ?? 1; dim.style.opacity = s.dim;
-  sheet.style.borderRadius = (s.radius || 0) + 'px'; sheet.style.display = s.noSheet ? 'none' : '';
+  over.style.transform = sheet.style.transform = `translate3d(${p * W}px,0,0)`;
+  under.style.transform = `translate3d(${(p - 1) * .28 * W}px,0,0)`;
+  dim.style.opacity = (1 - p) * .5;
   peek.p = p;
 }
 // Let go: glide on at the finger's speed (v in px per ms), either off the screen or back into place
@@ -1026,7 +1020,7 @@ let sw = null, swRaf = 0;
 document.addEventListener('touchstart', e => {
   if (peek) { if (e.touches.length > 1) return; endPeek(); }   // a new touch during the glide: finish it at once
   const t = e.touches[0];
-  sw = e.touches.length === 1 && t.clientX < (window.SWIPE_ZONE || 40) && backBtn()
+  sw = e.touches.length === 1 && t.clientX < 40 && backBtn()
     ? { x: t.clientX, y: t.clientY, dx: 0, lastX: t.clientX, lastT: e.timeStamp, v: 0, live: false } : null;
 }, { passive: true, capture: true });
 document.addEventListener('touchmove', e => {
