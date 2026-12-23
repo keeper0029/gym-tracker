@@ -19,7 +19,7 @@ function freshDb() {
     exercises: window.STARTER_EXERCISES.map(([name, kind, cat, fav], i) =>
       ({ id: 'x' + i, name, kind, cat, fav: !!fav, hidden: false, order: i })),
     sessions: [], sets: [], cardio: [],
-    settings: { wUnit: 'lb', dUnit: 'mi', step: 5 },
+    settings: { wUnit: 'lb', dUnit: 'mi', step: 5, week: 'rolling' },
     lastExport: 0, created: Date.now(),
   };
 }
@@ -503,13 +503,24 @@ function dayDetail(t) {
 
 // ---------- PROGRESS ----------
 function weekStart(t) { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7).getTime(); }
+// The week that Progress shows, as { start, prev, rolling }: sets at or after start are "this week",
+// sets from prev up to start are what it is compared with.
+// Rolling (the default) is today plus the 6 days before it; calendar weeks start on Monday.
+function progressWindow(now = Date.now()) {
+  const rolling = db.settings.week !== 'calendar';
+  const d = new Date(rolling ? now : weekStart(now));
+  const daysBack = n => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n).getTime();
+  return rolling ? { start: daysBack(6), prev: daysBack(13), rolling } : { start: daysBack(0), prev: daysBack(7), rolling };
+}
 function progressScreen() {
-  const ws = weekStart(Date.now()), lws = ws - 7 * 86400000;
+  const { start: ws, prev: lws, rolling } = progressWindow();
+  const span = rolling ? 'last 7 days' : 'this week';
   const thisW = db.sessions.filter(s => s.start >= ws), sThis = db.sets.filter(s => s.at >= ws);
   const sLast = db.sets.filter(s => s.at >= lws && s.at < ws);
-  // streak of consecutive weeks with a workout
+  // streak of consecutive calendar weeks with a workout (in both modes: rolling weeks would shift the count daily)
   const weeks = new Set(db.sessions.map(s => weekStart(s.start)));
-  let streak = 0, w = weeks.has(ws) ? ws : lws;
+  const cw = weekStart(Date.now());
+  let streak = 0, w = weeks.has(cw) ? cw : weekStart(cw - 3 * 86400000);
   while (weeks.has(w)) { streak++; w = weekStart(w - 3 * 86400000); }
   const count = (arr, cat) => arr.filter(s => ex(s.eid)?.cat === cat).length;
   const maxN = Math.max(1, ...MUSCLES.map(c => Math.max(count(sThis, c), count(sLast, c))));
@@ -522,8 +533,8 @@ function progressScreen() {
   const recs = exs.map(e => { const b = bestSet(db.sets.filter(s => s.eid === e.id), e.kind); return { e, b }; })
     .sort((x, y) => (!!y.b - !!x.b) || CATS.indexOf(x.e.cat) - CATS.indexOf(y.e.cat));
   return `<header class="top"><h1>Progress</h1></header>
-  <div class="tiles"><div class="tile"><b>${thisW.length}</b><span>workouts this week</span></div><div class="tile"><b>${streak}</b><span>week streak</span></div><div class="tile"><b>${sThis.length}</b><span>sets this week</span></div></div>
-  <div class="section-title">Sets per muscle · this week vs last (grey mark)</div>
+  <div class="tiles"><div class="tile"><b>${thisW.length}</b><span>workouts ${span}</span></div><div class="tile"><b>${streak}</b><span>week streak</span></div><div class="tile"><b>${sThis.length}</b><span>sets ${span}</span></div></div>
+  <div class="section-title">Sets per muscle · ${rolling ? 'last 7 days vs 7 before' : 'this week vs last'} (grey mark)</div>
   <div class="list">${bars}</div>
   <button class="row rechead list" data-act="togrec"><span class="grow">Records<div class="sub">${(n => n + ' personal best' + (n === 1 ? '' : 's'))(recs.filter(r => r.b).length)} · tap to ${st.recOpen ? 'hide' : 'see all'}</div></span><span class="chev ${st.recOpen ? 'open' : ''}">›</span></button>
   ${st.recOpen ? `<div class="calhead" style="justify-content:flex-end;margin-bottom:8px">
@@ -603,6 +614,7 @@ function settingsScreen() {
     <label>Weight units</label><div class="seg">${['lb', 'kg'].map(u => `<button data-wunit="${u}" class="${s.wUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
     <label>Distance units</label><div class="seg">${['mi', 'km'].map(u => `<button data-dunit="${u}" class="${s.dUnit === u ? 'on' : ''}">${u}</button>`).join('')}</div>
     <label>Weight wheel step</label><div class="seg">${steps.map(v => `<button data-step="${v}" class="${s.step === v ? 'on' : ''}">${v} ${s.wUnit}</button>`).join('')}</div>
+    <label>Progress week</label><div class="seg">${[['rolling', 'Last 7 days'], ['calendar', 'Mon to Sun']].map(([k, l]) => `<button data-week="${k}" class="${(s.week === 'calendar') === (k === 'calendar') ? 'on' : ''}">${l}</button>`).join('')}</div>
     <label>Favorites</label><div class="btnrow" style="margin-top:0"><button class="btn secondary" data-act="pickfav">Choose favorites</button></div>
     <label>Backup</label>
     <div class="btnrow"><button class="btn" data-act="export">Export backup</button><button class="btn secondary" data-act="import">Import</button></div>
@@ -664,6 +676,7 @@ app.addEventListener('click', ev => {
   if (d.gfilter) return go({ gFilter: d.gfilter });
   if (d.wunit) { db.settings.wUnit = d.wunit; db.settings.step = d.wunit === 'kg' ? 2.5 : 5; save(); return render(); }
   if (d.dunit) { db.settings.dUnit = d.dunit; save(); return render(); }
+  if (d.week) { db.settings.week = d.week; save(); return render(); }
   if (d.step) { db.settings.step = +d.step; save(); return render(); }
   if (d.unhide) { ex(d.unhide).hidden = false; save(); return render(); }
   if (d.delset) { if (confirm('Delete this set?')) { db.sets = db.sets.filter(s => s.id !== d.delset); save(); render(); } return; }
