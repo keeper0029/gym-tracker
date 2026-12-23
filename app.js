@@ -77,7 +77,7 @@ function toast(msg) {
 // ---------- sessions ----------
 const activeSession = () => db.sessions.find(s => !s.end);
 function lastActivity(s) {
-  let t = s.start;
+  let t = Math.max(s.start, s.resumed || 0);   // resuming counts, or an old workout would end again at once
   for (const x of db.sets) if (x.sid === s.id && x.at > t) t = x.at;
   for (const x of db.cardio) if (x.sid === s.id && x.at > t) t = x.at;
   return t;
@@ -86,6 +86,14 @@ function autoFinish() {
   const s = activeSession();
   if (s && Date.now() - lastActivity(s) > IDLE_MS) { s.end = lastActivity(s); s.auto = true; save(); }
 }
+// Minutes trained. Time between finishing and resuming is left out.
+const sessionMins = s => Math.max(1, Math.round(((s.end || Date.now()) - s.start - (s.paused || 0)) / 60000));
+function resumeSession(s) {
+  const now = Date.now();
+  s.paused = (s.paused || 0) + (now - s.end); s.resumed = now; s.end = null; delete s.auto; save();
+}
+// The workout the recap shows. Kept by id, so it still opens if the workout has already ended.
+const recapSession = () => db.sessions.find(s => s.id === st.sid) || activeSession();
 function ensureSession() {
   let s = activeSession();
   if (!s) { s = { id: uid(), start: Date.now(), end: null }; db.sessions.push(s); }
@@ -119,7 +127,7 @@ function bestBefore(eid, time) {
 
 // ---------- state / router ----------
 const st = {
-  tab: 'today', screen: 'list', cat: 'Favorites', eid: null,
+  tab: 'today', screen: 'list', cat: 'Favorites', eid: null, sid: null, from: 'list',
   w: 0, r: 8, t: 30, cfield: 'dur', cvals: null,
   effort: null, histMonth: null, histDay: null, histMode: 'month',
   progAll: false, gRange: '3M', gFilter: 'best', editId: null,
@@ -129,14 +137,18 @@ const app = document.getElementById('app');
 function go(patch) { Object.assign(st, patch); render(); }
 
 // Screen depth for transitions: deeper = slides in from the right
-const DEPTH = { list: 0, log: 1, recap: 1, settings: 1, graph: 1, edit: 2, pickfav: 2 };
+const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, log: 2, recap: 2, pickfav: 2, edit: 3 };
 let lastView = null, swipeNav = false;
 function render() {
   autoFinish();
+  // The open workout ended by itself (2 hours idle): show its recap instead of an empty screen
+  if (st.screen === 'workout' && !activeSession()) { const s = resumableSession(); st.screen = s ? 'recap' : 'list'; if (s) { st.sid = s.id; st.effort = s.effort ?? null; } }
+  if (st.screen === 'recap' && !recapSession()) st.screen = 'list';
   let body = '';
   if (st.tab === 'today' && (st.screen === 'pickfav' || (!db.onboarded && st.screen === 'list'))) body = pickFavScreen();
   else if (st.tab === 'today') {
     body = st.screen === 'log' ? logScreen()
+      : st.screen === 'workout' ? workoutScreen()
       : st.screen === 'recap' ? recapScreen()
       : st.screen === 'edit' ? editScreen()
       : st.screen === 'settings' ? settingsScreen()
@@ -150,7 +162,7 @@ function render() {
     ['history', ic('<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'), 'History'],
     ['progress', ic('<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'), 'Progress']];
   const chipX = $('.chips')?.scrollLeft;
-  app.innerHTML = `<main>${body}</main><nav class="tabs">${tabs.map(([k, i, l]) =>
+  app.innerHTML = `<main>${body}</main>${liveBar()}<nav class="tabs">${tabs.map(([k, i, l]) =>
     `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}"><span class="ico">${i}</span>${l}</button>`).join('')}</nav>`;
   if (chipX != null && $('.chips')) $('.chips').scrollLeft = chipX;
   // Motion: only when the view changed (not on re-renders of the same screen)
@@ -220,11 +232,10 @@ function todayScreen() {
   if (act) for (const c of db.cardio) if (c.sid === act.id) counts[c.eid] = (counts[c.eid] || 0) + 1;
 
   return `
-  <header class="top"><h1>${act ? 'Workout' : 'Today'}</h1>
-    ${act ? `<button class="pillbtn" data-act="finish">Finish</button>` : ''}
+  <header class="top"><h1>Today</h1>
     <button class="iconbtn round" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
   ${banner}
-  ${res ? `<div class="banner"><span class="grow">Finished at ${new Date(res.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</span><button data-act="resume">Resume</button></div>` : ''}
+  ${res ? `<div class="banner"><span class="grow">${res.auto ? 'Ended by itself' : 'Finished'} at ${fmtClock(res.end)}</span><button class="quiet" data-act="viewrecap">Recap</button><button data-act="resume">Resume</button></div>` : ''}
   <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c}</button>`).join('')}</div>
   ${(() => {
     const rowHtml = e => { const q = equip(e), last = lastLine(e);
@@ -263,7 +274,7 @@ function weightLabel(v, kind) {
 const timeValues = () => { const a = []; for (let s = 5; s <= 600; s += 5) a.push(s); return a; };
 
 function openExercise(id) {
-  const e = ex(id); st.eid = id; st.screen = 'log';
+  const e = ex(id); st.from = st.screen === 'workout' ? 'workout' : 'list'; st.eid = id; st.screen = 'log';
   if (e.kind === 'cardio') {
     const last = db.cardio.filter(c => c.eid === id).sort((a, b) => b.at - a.at)[0];
     st.cvals = last ? { dur: Math.round(last.dur / 60), dist: last.dist ? round(toDispD(last.dist), 0.05) : 0, ahr: last.ahr || 0, mhr: last.mhr || 0, cal: last.cal || 0 }
@@ -398,7 +409,7 @@ function logCardio() {
   const e = ex(st.eid); const s = ensureSession(); const c = st.cvals;
   db.cardio.push({ id: uid(), sid: s.id, eid: e.id, at: Date.now(), dur: c.dur * 60,
     dist: c.dist ? fromDispD(c.dist) : 0, ahr: c.ahr || 0, mhr: c.mhr || 0, cal: c.cal || 0 });
-  save(); toast(e.name + ' logged'); go({ screen: 'list' });
+  save(); toast(e.name + ' logged'); go({ screen: st.from });
 }
 
 // ---------- EDIT / ADD EXERCISE ----------
@@ -430,32 +441,54 @@ function saveExercise() {
   }
 }
 
+// ---------- ACTIVE WORKOUT ----------
+const fmtClock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+// Sits above the tabs while a workout is open, so it is always clear one is running and Finish is always in reach
+function liveBar() {
+  const s = activeSession();
+  if (!s || !db.onboarded || !['list', 'graph'].includes(st.screen)) return '';
+  const n = setsOf(s.id).length + cardioOf(s.id).length;
+  return `<div class="livebar"><button class="livemain" data-act="workout"><span class="livedot"></span><span class="grow"><b>Workout in progress</b><span class="sub"><span data-livemin>${sessionMins(s)}</span> min · ${n} logged · See all ›</span></span></button><button class="pillbtn" data-act="finish">Finish</button></div>`;
+}
+function workoutScreen() {
+  const s = activeSession(), m = sessionSummary(s);
+  return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>Your workout</h1></header>
+  <div class="livecard"><div class="livehead"><span class="livedot"></span>In progress · started ${fmtClock(s.start)}</div>
+    <div class="stats"><span><b data-livemin>${m.mins}</b>min</span><span><b>${m.exercises}</b>${m.exercises === 1 ? 'exercise' : 'exercises'}</span><span><b>${m.sets}</b>${m.sets === 1 ? 'set' : 'sets'}</span><span><b>${fmtW(m.vol).replace(/\.\d+/, '')}</b>lifted</span></div></div>
+  <div class="list">${m.lines.map(l => `<button class="row exrow worow" data-open="${l.e.id}">${exLead(l.e)}<span class="grow"><span class="exname">${exName(l.e)}${l.pr ? ' <span class="pr">PR ★</span>' : ''}</span><span class="setlist">${l.items.map(t => `<span>${t}</span>`).join('')}</span></span><span class="muted">›</span></button>`).join('')}
+    ${m.lines.length ? '' : '<div class="empty">Nothing logged yet.</div>'}<button class="row add" data-act="tolist">＋ Add an exercise</button></div>
+  <div class="btnrow"><button class="btn" data-act="finish">Finish workout</button></div>`;
+}
+setInterval(() => { const s = activeSession(); if (s) document.querySelectorAll('[data-livemin]').forEach(x => x.textContent = sessionMins(s)); }, 15000);
+
 // ---------- RECAP ----------
 function sessionSummary(s) {
   const sets = setsOf(s.id), cardio = cardioOf(s.id);
-  const mins = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
+  const mins = sessionMins(s);
   let vol = 0; for (const x of sets) { const k = ex(x.eid)?.kind; if (k === 'weighted' || k === 'bodyweight') vol += (x.w || 0) * (x.r || 0); }
   const order = []; for (const x of [...sets, ...cardio].sort((a, b) => a.at - b.at)) if (!order.includes(x.eid)) order.push(x.eid);
   const lines = order.map(eid => {
     const e = ex(eid);
-    if (e.kind === 'cardio') return { e, text: cardio.filter(c => c.eid === eid).map(fmtCardio).join('; '), pr: false };
+    if (e.kind === 'cardio') { const cs = cardio.filter(c => c.eid === eid).map(fmtCardio); return { e, text: cs.join('; '), items: cs, pr: false }; }
     const es = sets.filter(x => x.eid === eid);
     const b = bestSet(es, e.kind), prev = bestBefore(eid, s.start);
     const pr = !!(b && prev && metric(b, e.kind) > metric(prev, e.kind));
-    return { e, text: es.length + ' sets · best ' + fmtSet(b), pr };
+    return { e, text: es.length + (es.length === 1 ? ' set' : ' sets') + ' · best ' + fmtSet(b), items: es.map(fmtSet), pr };
   });
   return { mins, sets: sets.length, cardio: cardio.length, vol, exercises: order.length, lines };
 }
 function recapScreen() {
-  const s = activeSession(); if (!s) { st.screen = 'list'; return todayScreen(); }
-  const m = sessionSummary(s);
+  const s = recapSession(), m = sessionSummary(s);
   return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>Workout recap</h1></header>
+  ${s.auto ? `<p class="muted">Ended by itself at ${fmtClock(s.end)}, your last set, after 2 hours without a new one.</p>` : ''}
   <div class="bigcard"><div class="mins">${m.mins}<span style="font-size:20px"> min</span></div>
     <div class="stats"><span><b>${m.exercises}</b>exercises</span><span><b>${m.sets}</b>sets</span><span><b>${fmtW(m.vol).replace(/\.\d+/, '')}</b>lifted</span></div></div>
   <div class="list">${m.lines.map(l => `<div class="row exrow ${l.pr ? 'prrow' : ''}">${exLead(l.e)}<span class="grow"><span class="exname">${exName(l.e)}</span><div class="sub">${l.text}</div></span>${l.pr ? '<span class="pr">PR ★</span>' : ''}</div>`).join('') || '<div class="empty">Nothing logged.</div>'}</div>
   <div class="section-title">How hard was it?</div>
   <div class="seg" id="effort">${EFFORT.map((w, i) => `<button data-effort="${i}" class="${st.effort === i ? 'on' : ''}">${w}</button>`).join('')}</div>
-  <div class="btnrow"><button class="btn" data-act="savews">Save workout</button></div>
+  <div class="btnrow"><button class="btn" data-act="savews">${s.end ? 'Done' : 'Save workout'}</button></div>
+  ${!s.end || resumableSession() === s ? `<div class="btnrow"><button class="btn secondary" data-act="${s.end ? 'resume' : 'back'}">${s.end ? 'Resume workout' : 'Keep going'}</button></div>` : ''}
   ${m.sets + m.cardio === 0 ? '<div class="btnrow"><button class="btn danger" data-act="discard">Discard empty workout</button></div>' : ''}`;
 }
 
@@ -709,7 +742,7 @@ app.addEventListener('click', ev => {
   }
   if (d.open) return openExercise(d.open);
   if (d.cfield) return go({ cfield: d.cfield });
-  if (d.effort) return go({ effort: +d.effort });
+  if (d.effort) { st.effort = +d.effort; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }  // no redraw: keeps the scroll position
   if (d.day) return go({ histDay: +d.day });
   if (d.hmode) return go({ histMode: d.hmode });
   if (d.prog) return go({ progAll: d.prog === 'all' });
@@ -727,7 +760,9 @@ app.addEventListener('click', ev => {
   const a = d.act; if (!a) return;
   const e = st.eid && ex(st.eid);
   switch (a) {
-    case 'back': return go({ screen: 'list' });
+    case 'back': return go({ screen: st.screen === 'log' ? st.from : st.screen === 'recap' && activeSession() ? 'workout' : 'list' });
+    case 'workout': return go({ tab: 'today', screen: 'workout' });
+    case 'tolist': return go({ screen: 'list' });
     case 'backlog': return go({ screen: 'log' });
     case 'progback': return go({ screen: 'list' });
     case 'flip': if (st.muscle) { st.muscle = null; Body3D.focus(null); showMuscle(); } return Body3D.flip();
@@ -740,8 +775,14 @@ app.addEventListener('click', ev => {
       db.onboarded = true; st.pf = null; save(); toast('Favorites saved');
       return go({ screen: 'list', cat: 'Favorites' });
     }
-    case 'finish': return go({ screen: 'recap', effort: null });
-    case 'resume': { const s = resumableSession(); if (s) { s.end = null; delete s.auto; save(); toast('Workout resumed'); } return render(); }
+    case 'finish': case 'viewrecap': {
+      const s = activeSession() || resumableSession(); if (!s) return render();
+      return go({ tab: 'today', screen: 'recap', sid: s.id, effort: s.effort ?? null });
+    }
+    case 'resume': {
+      const s = resumableSession(); if (!s) return render();
+      resumeSession(s); toast('Workout resumed'); return go({ tab: 'today', screen: 'workout' });
+    }
     case 'fav': e.fav = !e.fav; save(); toast(e.fav ? 'Added to Favorites' : 'Removed from Favorites'); return render();
     case 'editex': return go({ screen: 'edit', editId: st.eid });
     case 'addex': return go({ screen: 'edit', editId: null });
@@ -757,10 +798,10 @@ app.addEventListener('click', ev => {
       return render();
     }
     case 'savews': {
-      const s = activeSession(); if (s) { s.end = Date.now(); s.effort = st.effort; save(); }
+      const s = recapSession(); if (s) { if (!s.end) s.end = Date.now(); delete s.auto; s.effort = st.effort; save(); }
       toast('Workout saved'); return go({ screen: 'list', cat: st.cat });
     }
-    case 'discard': { const s = activeSession(); if (s) db.sessions = db.sessions.filter(x => x !== s); save(); return go({ screen: 'list' }); }
+    case 'discard': { const s = recapSession(); if (s) db.sessions = db.sessions.filter(x => x !== s); save(); return go({ screen: 'list' }); }
     case 'mprev': return go({ histMonth: new Date(st.histMonth.getFullYear(), st.histMonth.getMonth() - 1, 1) });
     case 'mnext': return go({ histMonth: new Date(st.histMonth.getFullYear(), st.histMonth.getMonth() + 1, 1) });
     case 'wprev': return go({ histDay: (st.histDay || Date.now()) - 7 * 86400000 });
