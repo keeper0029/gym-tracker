@@ -8,24 +8,23 @@
 //
 // [number, kind, selector, name]   kind: button | area | each (repeats, gets a .position)
 const DEV_CODES = {
-  APP: { fn: 'render() / liveBar()', items: [   // on every screen
+  APP: { fn: 'render()', items: [   // on every screen
     [1, 'button', 'nav [data-tab="today"]', 'Today tab'],
     [2, 'button', 'nav [data-tab="history"]', 'History tab'],
     [3, 'button', 'nav [data-tab="progress"]', 'Progress tab'],
-    [4, 'button', '.livebar [data-act="workout"]', 'Workout in progress bar'],
-    [5, 'button', '.livebar [data-act="finish"]', 'Finish on the workout bar'],
+    // 4 and 5 were the workout bar above the tabs (now HOME-11 and LIVE-5)
   ] },
   HOME: { fn: 'todayScreen()', items: [
     [1, 'button', '[data-act="settings"]', 'Settings gear'],
     [2, 'button', '.banner [data-act="export"]', 'Export on the backup reminder'],
-    [3, 'button', '.banner [data-act="viewrecap"]', 'Recap on the finished banner'],
-    [4, 'button', '.banner [data-act="resume"]', 'Resume on the finished banner'],
+    // 3 and 4 moved to History: HIST-14 and HIST-15
     [5, 'each', '.banner', 'Banner'],
     [6, 'each', '.chip', 'Category'],
     [7, 'each', '[data-open]', 'Exercise row'],
     [8, 'button', '[data-act="addex"]', 'Add your own exercise'],
-    [9, 'button', '[data-act="plans"]', 'Choose a workout'],
+    [9, 'button', '[data-act="plans"]', 'Start a workout'],
     [10, 'button', '[data-planedit]', 'Edit this workout'],
+    [11, 'button', '[data-act="workout"]', 'Live workout'],
   ] },
   PLAN: { fn: 'plansScreen()', items: [
     [1, 'button', 'header [data-act="back"]', 'Back'],
@@ -67,6 +66,7 @@ const DEV_CODES = {
     [3, 'each', '[data-open]', 'Exercise in this workout'],
     [4, 'button', '[data-act="tolist"]', 'Add an exercise'],
     [5, 'button', '[data-act="finish"]', 'Finish workout'],
+    [6, 'button', '[data-act="plans"]', 'Change workout'],
   ] },
   RECAP: { fn: 'recapScreen()', items: [
     [1, 'button', 'header [data-act="back"]', 'Back'],
@@ -110,6 +110,9 @@ const DEV_CODES = {
     [11, 'each', '.list [data-day]', 'Workout in the list'],
     [12, 'button', 'header [data-act="back"]', 'Back'],
     [13, 'button', '[data-act="histedit"]', 'Edit / Done'],
+    [14, 'button', '.banner [data-act="viewrecap"]', 'Recap on the finished card'],
+    [15, 'button', '.banner [data-act="resume"]', 'Resume on the finished card'],
+    [16, 'each', '.banner', 'Finished card'],
   ] },
   PROG: { fn: 'progressScreen() / muscleInfo()', items: [
     [1, 'area', '#bodybox', '3D body'],
@@ -142,7 +145,7 @@ window.startDevCodes = ({ app, st, ex, toast, isOn }) => {
   let layer = null, pill = null, picking = false, raf = 0;
   let marks = new Map();   // element -> { code, short, kind, name }
 
-  const screenKey = () => st.tab === 'history' ? 'HIST'
+  const screenKey = () => st.tab === 'history' ? (st.screen === 'recap' ? 'RECAP' : 'HIST')
     : st.tab === 'progress' ? (st.screen === 'graph' ? 'GRAPH' : 'PROG')
     : $('[data-act="savefav"]', app) ? 'PICK'
     : ({ log: 'LOG', workout: 'LIVE', recap: 'RECAP', edit: 'EDIT', settings: 'SET', plans: 'PLAN', planedit: 'PLANEDIT' })[st.screen] || 'HOME';
@@ -182,7 +185,7 @@ window.startDevCodes = ({ app, st, ex, toast, isOn }) => {
       seen.push(`<span class="${m.kind === 'area' ? 'area' : ''}" style="${pos};top:${Math.max(0, r.top - 5)}px">${text}</span>`);
     }
     layer.innerHTML = seen.join('');
-    const floor = $('.stickybar', app) || $('.livebar', app) || $('nav.tabs', app);
+    const floor = $('.stickybar', app) || $('nav.tabs', app);
     pill.style.bottom = innerHeight - floor.getBoundingClientRect().top + 8 + 'px';
     pill.textContent = picking ? 'Tap anything · cancel' : 'Copy a code';
     pill.classList.toggle('on', picking);
