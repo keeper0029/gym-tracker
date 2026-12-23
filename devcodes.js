@@ -108,6 +108,8 @@ const DEV_CODES = {
     [9, 'button', '[data-act="togrec"]', 'Records'],
     [10, 'each', '[data-prog]', 'Favorites / All'],
     [11, 'each', '[data-graph]', 'Record row'],
+    [12, 'area', '.ideas', 'Exercises for this muscle'],
+    [13, 'each', '.ideas [data-open]', 'Suggested exercise'],
   ] },
   GRAPH: { fn: 'graphScreen()', items: [
     [1, 'button', 'header [data-act="progback"]', 'Back'],

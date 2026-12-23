@@ -207,8 +207,9 @@ function equip(e) {
   if (e.kind === 'timed') return { key: 'timed', label: 'Hold', short };
   if (e.kind === 'assisted') return { key: 'assist', label: 'Assisted', short };
   if (e.kind === 'bodyweight') return { key: 'body', label: 'Bodyweight', short };
-  if (/barbell|ez-bar|t-bar|deadlift|squat \(barbell\)|close-grip bench|skull/.test(n)) return { key: 'barbell', label: 'Barbell', short };
-  if (/dumbbell|goblet|hammer|lunge|split squat/.test(n)) return { key: 'dumbbell', label: 'Dumbbell', short };
+  if (/machine/.test(n)) return { key: 'machine', label: 'Machine', short };   // "Hip Thrust Machine" added by hand
+  if (/barbell|ez-bar|t-bar|deadlift|front squat|hip thrust|upright row|preacher|close-grip bench|skull/.test(n)) return { key: 'barbell', label: 'Barbell', short };
+  if (/dumbbell|goblet|hammer|lunge|split squat|overhead tricep/.test(n)) return { key: 'dumbbell', label: 'Dumbbell', short };
   if (/cable|pulldown|pushdown|face pull|seated cable/.test(n)) return { key: 'cable', label: 'Cable', short };
   return { key: 'machine', label: 'Machine', short };
 }
@@ -300,7 +301,10 @@ function weightLabel(v, kind) {
 const timeValues = () => { const a = []; for (let s = 5; s <= 600; s += 5) a.push(s); return a; };
 
 function openExercise(id) {
-  const e = ex(id); st.from = st.screen === 'workout' ? 'workout' : 'list'; st.eid = id; st.screen = 'log';
+  const e = ex(id);
+  if (st.tab === 'progress') { st.from = 'progress'; st.progScroll = $('main').scrollTop; st.tab = 'today'; }   // a suggestion under the 3D body
+  else st.from = st.screen === 'workout' ? 'workout' : 'list';
+  st.eid = id; st.screen = 'log';
   if (e.kind === 'cardio') {
     const last = db.cardio.filter(c => c.eid === id).sort((a, b) => b.at - a.at)[0];
     st.cvals = last ? { dur: Math.round(last.dur / 60), dist: last.dist ? round(toDispD(last.dist), 0.05) : 0, ahr: last.ahr || 0, mhr: last.mhr || 0, cal: last.cal || 0 }
@@ -604,6 +608,23 @@ function groupBars() {
     ${cats.map((c, i) => `<div class="mbar flat"><span class="name">${c}</span><span class="track"><span class="fill" style="width:${now[i] / max * 100}%;--i:${i}"></span>${before[i] ? `<span class="lw" style="left:calc(${before[i] / max * 100}% - 1px)"></span>` : ''}</span><span class="n">${now[i]} ${now[i] === 1 ? 'set' : 'sets'}</span></div>`).join('')}
     <p class="muted mkey"><i></i>${was}</p></div>`;
 }
+// Up to 3 exercises that work a muscle well (rated 75% or more; 50% only if nothing better exists).
+// Favorites first, then ones logged before. One per name, so barbell and dumbbell bench don't take two places.
+function muscleIdeas(id) {
+  const used = new Set(db.sets.map(s => s.eid)), names = new Set();
+  const rated = db.exercises.filter(e => !e.hidden && e.kind !== 'cardio').map(e => ({ e, r: ratingsOf(e)?.[id] || 0 }));
+  const good = rated.filter(x => x.r >= 0.75);
+  return (good.length ? good : rated.filter(x => x.r >= 0.5))
+    .sort((a, b) => !!b.e.fav - !!a.e.fav || used.has(b.e.id) - used.has(a.e.id) || b.r - a.r || a.e.order - b.e.order)
+    .map(x => x.e).filter(e => { const n = equip(e).short; return !names.has(n) && names.add(n); }).slice(0, 3);
+}
+// Shown only for a tapped muscle that is under its weekly target
+function ideasHtml(id, m) {
+  const ideas = m.sets < m.target ? muscleIdeas(id) : [];
+  if (!ideas.length) return '';
+  return `<div class="section-title">Exercises for ${m.label.toLowerCase()}</div><div class="list ideas">${ideas.map(e => { const last = lastLine(e);
+    return `<button class="row exrow" data-open="${e.id}">${exLead(e)}<span class="grow"><span class="exname">${exName(e)}</span><div class="sub">${e.fav ? '★ ' : ''}${equip(e).label}${last ? ' · ' + last : ''}</div></span><span class="muted">›</span></button>`; }).join('')}</div>`;
+}
 // Everything under the 3D body: the tapped muscle, or the sets per body part, plus the full list
 function muscleInfo() {
   const { now, last, unrated, rolling } = muscleWeeks(), all = Object.entries(now).map(([id, m]) => ({ id, ...m })).sort((a, b) => b.pct - a.pct);
@@ -615,7 +636,7 @@ function muscleInfo() {
       <div class="mnum"><b>${fmtN(sel.sets)}</b> of ${sel.target} sets<span>${rolling ? '7 days before' : 'Last week'}: ${fmtN(last[st.muscle].sets)}</span></div>
       <div class="mbar flat"><span class="track"><span class="fill" style="width:${Math.min(100, sel.pct)}%;${heatVar(sel)}"></span></span><span class="n">${sel.pct}%</span></div>
       ${from.map(([eid, n]) => { const e = ex(eid), r = ratingsOf(e)[st.muscle]; return `<div class="mfrom"><span>${exName(e)}</span><span>${Math.round(n / r)} × ${r * 100}% = <b>${fmtN(n)}</b></span></div>`; }).join('') || `<p class="muted">Nothing has worked this muscle ${rolling ? 'in the last 7 days' : 'yet this week'}.</p>`}
-    </div>`;
+    </div>${ideasHtml(st.muscle, sel)}`;
   } else {
     top = groupBars();
   }
@@ -803,7 +824,9 @@ app.addEventListener('click', ev => {
   const a = d.act; if (!a) return;
   const e = st.eid && ex(st.eid);
   switch (a) {
-    case 'back': return go({ screen: st.screen === 'log' ? st.from : st.screen === 'recap' && activeSession() ? 'workout' : 'list' });
+    case 'back':
+      if (st.screen === 'log' && st.from === 'progress') { go({ tab: 'progress', screen: 'list' }); $('main').scrollTop = st.progScroll; return; }
+      return go({ screen: st.screen === 'log' ? st.from : st.screen === 'recap' && activeSession() ? 'workout' : 'list' });
     case 'workout': return go({ tab: 'today', screen: 'workout' });
     case 'tolist': return go({ screen: 'list' });
     case 'backlog': return go({ screen: 'log' });
