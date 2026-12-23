@@ -18,18 +18,23 @@ header.top h1 { font-size: var(--fs-title); font-weight: var(--fw-title); letter
 .iconbtn { background: none; border: 0; color: var(--text); font-size: 13px; padding: 8px; min-height: 40px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: var(--label-spacing); }
 .iconbtn.big { font-size: 24px; }
 
-nav.tabs {
-  display: flex; background: var(--surface-solid); border-top: 1px solid var(--glass-border);
-  padding-bottom: env(safe-area-inset-bottom);
+/* Bottom dock: the workout bar (when one is running) and the tab bar, floating above the iPhone home bar */
+.dock { position: relative; z-index: 5; padding: 0 16px calc(max(env(safe-area-inset-bottom) - 10px, 12px)); }
+.dock::before { content: ""; position: absolute; inset: -28px 0 0; z-index: -1; background: var(--dock-fade); pointer-events: none; }
+#app:has(.stickybar) .dock::before { display: none; }   /* a Save button sits right above the bar: don't dim it */
+nav.tabs, .livebar {
+  background: var(--dock-glass); border: 1px solid var(--dock-rim); border-radius: var(--radius-pill); box-shadow: var(--dock-shadow);
 }
+nav.tabs { display: flex; gap: 4px; padding: 6px; }
 nav.tabs button {
-  flex: 1; background: none; border: 0; padding: 10px 0 12px; font-size: 11px;
-  color: var(--text-dim); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: var(--label-spacing);
+  flex: 1; min-width: 0; height: var(--tap); display: flex; align-items: center; justify-content: center; gap: 9px;
+  background: none; border: 1px solid transparent; border-radius: var(--radius-pill); padding: 0; color: var(--text-dim);
+  font-size: 13px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: var(--label-spacing);
 }
-nav.tabs button.on { color: var(--text); }
-nav.tabs button.on .ico { color: var(--accent); }
-nav.tabs .ico { display: block; margin: 0 auto 4px; width: 24px; height: 24px; }
-nav.tabs .ico svg { width: 24px; height: 24px; display: block; }
+/* The open tab is the orange pill with its name; the others show only their icon. Same orange as the buttons: --accent-glass when theme.css has it */
+nav.tabs button.on { flex-grow: 1.9; background: var(--accent-glass, var(--accent)) border-box; color: var(--accent-text); border-color: var(--accent-rim); box-shadow: var(--accent-edge); }
+nav.tabs button:not(.on) .lbl { display: none; }
+nav.tabs .ico, nav.tabs .ico svg { display: block; width: 24px; height: 24px; }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 0 -16px 8px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
@@ -122,10 +127,10 @@ nav.tabs .ico svg { width: 24px; height: 24px; display: block; }
 .seg button.on { background: var(--text); color: var(--bg); }
 
 /* Active workout: bar above the tabs, and the overview screen */
-.livebar { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; background: var(--surface-solid); border-top: 1px solid var(--live); }
+.livebar { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; margin-bottom: 8px; }
 .livemain { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; color: var(--text); font-family: var(--font); text-align: left; }
 .livemain b { display: block; font-size: 15px; font-weight: 500; } .livemain .sub { color: var(--text-dim); font-size: var(--fs-small); }
-.livebar .pillbtn { margin: 0; }
+.livebar .pillbtn { margin: 0; background: var(--text); color: var(--bg); border-color: transparent; box-shadow: none; }   /* white, so it is not mistaken for the orange tab below it */
 .livedot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--live); animation: live var(--m-live) ease-in-out infinite; }
 @keyframes live { 50% { opacity: .3; } }
 .livecard { background: var(--live-soft); border: 1px solid var(--live); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px; }
@@ -133,7 +138,7 @@ nav.tabs .ico svg { width: 24px; height: 24px; display: block; }
 .livecard .stats { display: flex; justify-content: space-between; margin-top: 12px; color: var(--text-dim); font-size: var(--fs-small); }
 .livecard .stats b { display: block; color: var(--text); font-family: var(--font-num); font-size: 22px; }
 .row.worow { padding-top: 12px; padding-bottom: 12px; }
-#app:has(.livebar) ~ .toast { bottom: calc(env(safe-area-inset-bottom) + 140px); }
+#app:has(.livebar) ~ .toast { bottom: calc(env(safe-area-inset-bottom) + 156px); }
 .banner button.quiet { background: var(--surface-2); color: var(--text); border-color: var(--glass-border); box-shadow: none; }
 
 /* Recap */
@@ -204,7 +209,7 @@ button.mbar { width: 100%; background: none; border: 0; color: var(--text); font
 .axislbl { fill: var(--text-dim); font-size: 10px; }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 76px); transform: translateX(-50%);
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 90px); transform: translateX(-50%);
   background: var(--surface-solid); color: var(--text); border: 1px solid var(--glass-border); padding: 10px 18px; border-radius: var(--radius-pill);
   font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; z-index: 9;
 }
@@ -220,7 +225,8 @@ button.mbar { width: 100%; background: none; border: 0; color: var(--text); font
 .planpick { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
 .planpen { flex: none; width: 44px; height: 48px; margin-right: -10px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--text-dim); }
 .row.pf.planrow .check { width: 22px; height: 22px; line-height: 18px; font-size: 13px; }
-.stickybar { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
+main:has(.stickybar) { padding-bottom: 0; }   /* the Save button sits right on the bottom bar, no list showing between them */
+.stickybar { position: sticky; bottom: 0; padding: 12px 0 14px; background: linear-gradient(transparent, var(--bg) 30%); }
 
 /* Glassy rim on orange elements (values in theme.css) */
 .btn:not(.secondary):not(.danger), .bigcard, .banner button {

@@ -194,8 +194,8 @@ function render() {
     ['progress', ic('<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'), 'Progress']];
   const chipX = $('.chips')?.scrollLeft;
   const mainY = $('main')?.scrollTop;
-  app.innerHTML = `<main>${body}</main>${liveBar()}<nav class="tabs">${tabs.map(([k, i, l]) =>
-    `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}"><span class="ico">${i}</span>${l}</button>`).join('')}</nav>`;
+  app.innerHTML = `<main>${body}</main><div class="dock">${liveBar()}<nav class="tabs">${tabs.map(([k, i, l]) =>
+    `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}" aria-label="${l}"${st.tab === k ? ' aria-current="page"' : ''}><span class="ico">${i}</span><span class="lbl">${l}</span></button>`).join('')}</nav></div>`;
   if (chipX != null && $('.chips')) $('.chips').scrollLeft = chipX;
   // Motion: only when the view changed (not on re-renders of the same screen)
   const view = st.tab + '/' + st.screen + '/' + (st.screen === 'list' ? '' : st.eid);
