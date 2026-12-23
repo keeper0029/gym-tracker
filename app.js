@@ -5,7 +5,6 @@
 // ---------- storage ----------
 const KEY = 'gymtracker.v1';
 const CATS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core', 'Cardio'];
-const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
 const KINDS = { weighted: 'Weighted', bodyweight: 'Bodyweight', assisted: 'Assisted', timed: 'Timed', cardio: 'Cardio' };
 const EFFORT = ['Easy', 'OK', 'Hard', 'Very hard', 'All out'];
 const IDLE_MS = 2 * 60 * 60 * 1000;
@@ -403,6 +402,7 @@ function logCardio() {
 }
 
 // ---------- EDIT / ADD EXERCISE ----------
+const MRATE = [0, 1, 0.5];   // tapping a muscle cycles: off, main, helper
 function editScreen() {
   const e = st.editId ? ex(st.editId) : { name: '', kind: 'weighted', cat: st.cat in { Favorites: 1, All: 1 } ? 'Chest' : st.cat, hidden: false };
   const used = st.editId && (db.sets.some(s => s.eid === e.id) || db.cardio.some(c => c.eid === e.id));
@@ -411,6 +411,8 @@ function editScreen() {
     <label>Name</label><input type="text" id="f-name" value="${esc(e.name)}" placeholder="e.g. Smith Machine Squat" autocomplete="off">
     <label>Category</label><div class="seg" id="f-cat">${CATS.map(c => `<button data-v="${c}" class="${e.cat === c ? 'on' : ''}">${c}</button>`).join('')}</div>
     <label>Type${used ? ' (locked: it already has history)' : ''}</label><div class="seg" id="f-kind">${Object.entries(KINDS).map(([k, l]) => `<button data-v="${k}" class="${e.kind === k ? 'on' : ''}" ${used ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+    ${STARTER_RATINGS[e.id] || (used && e.kind === 'cardio') ? '' : `<label>Muscles worked (not needed for cardio)</label><p class="muted" style="margin:0 0 8px">Tap once for a main muscle, twice for one that helps, again to clear.</p>
+    <div class="mpills" id="f-mus">${Object.entries(window.MUSCLE_INFO).map(([id, [label]]) => { const r = e.muscles?.[id] || 0; return `<button data-mrate="${id}" data-r="${r}" class="${r ? 'on' : ''}">${label}<b>${r ? r * 100 + '%' : ''}</b></button>`; }).join('')}</div>`}
     <div class="btnrow"><button class="btn" data-act="saveex">Save</button></div>
     ${st.editId ? `<div class="btnrow"><button class="btn danger" data-act="hideex">Hide this exercise</button></div><p class="muted">Hiding keeps its history. Hidden exercises can be shown again in Settings.</p>` : ''}
   </div>`;
@@ -419,9 +421,11 @@ function saveExercise() {
   const name = $('#f-name').value.trim(); if (!name) { toast('Give it a name'); return; }
   const cat = $('#f-cat .on')?.dataset.v || 'Chest';
   const kind = $('#f-kind .on')?.dataset.v || 'weighted';
-  if (st.editId) { Object.assign(ex(st.editId), { name, cat, kind }); save(); go({ screen: 'log' }); }
+  const picked = [...document.querySelectorAll('#f-mus [data-mrate]')].filter(x => +x.dataset.r).map(x => [x.dataset.mrate, +x.dataset.r]);
+  const muscles = picked.length && kind !== 'cardio' ? Object.fromEntries(picked) : undefined;
+  if (st.editId) { Object.assign(ex(st.editId), { name, cat, kind, muscles }); save(); go({ screen: 'log' }); }
   else {
-    const e = { id: uid(), name, kind, cat, fav: true, hidden: false, order: db.exercises.length, custom: true };
+    const e = { id: uid(), name, kind, cat, fav: true, hidden: false, order: db.exercises.length, custom: true, muscles };
     db.exercises.push(e); save(); openExercise(e.id);
   }
 }
@@ -503,6 +507,48 @@ function dayDetail(t) {
 
 // ---------- PROGRESS ----------
 function weekStart(t) { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7).getTime(); }
+// Ratings per exercise: starters by their id (names can be edited), custom ones as set on their edit screen
+const STARTER_RATINGS = Object.fromEntries(window.STARTER_EXERCISES.map(([name], i) => ['x' + i, window.MUSCLE_RATINGS[name]]));
+const ratingsOf = e => e && (STARTER_RATINGS[e.id] || e.muscles);
+function muscleWeeks() {
+  const ws = weekStart(Date.now()), lws = weekStart(ws - 3 * 86400000), sum = xs => muscleWeek(xs, s => ratingsOf(ex(s.eid)));
+  const now = db.sets.filter(s => s.at >= ws);
+  return { now: sum(now), last: sum(db.sets.filter(s => s.at >= lws && s.at < ws)), any: now.length > 0,
+    unrated: [...new Set(now.map(s => s.eid))].map(ex).filter(e => e && e.kind !== 'cardio' && !ratingsOf(e)) };
+}
+const heatVar = m => `--heat:${Body3D.color(m.pct / 100)}`;
+const fmtN = n => String(Math.round(n * 100) / 100);
+// Everything under the 3D body: the tapped muscle, or the week's summary, plus the full list
+function muscleInfo() {
+  const { now, last, any, unrated } = muscleWeeks(), all = Object.entries(now).map(([id, m]) => ({ id, ...m })).sort((a, b) => b.pct - a.pct);
+  const sel = st.muscle && now[st.muscle];
+  const pills = xs => `<div class="mpills">${xs.map(m => `<button data-muscle="${m.id}" style="${heatVar(m)}"><i></i>${m.label}<b>${m.pct}%</b></button>`).join('')}</div>`;
+  let top;
+  if (sel) {
+    const from = Object.entries(sel.from).sort((a, b) => b[1] - a[1]);
+    top = `<div class="logpanel mdetail"><div class="mhead"><h2>${sel.label}</h2><button class="iconbtn" data-muscle="">Close</button></div>
+      <div class="mnum"><b>${fmtN(sel.sets)}</b> of ${sel.target} sets<span>Last week ${fmtN(last[st.muscle].sets)}</span></div>
+      <div class="mbar flat"><span class="track"><span class="fill" style="width:${Math.min(100, sel.pct)}%;${heatVar(sel)}"></span></span><span class="n">${sel.pct}%</span></div>
+      ${from.map(([eid, n]) => { const e = ex(eid), r = ratingsOf(e)[st.muscle]; return `<div class="mfrom"><span>${exName(e)}</span><span>${Math.round(n / r)} × ${r * 100}% = <b>${fmtN(n)}</b></span></div>`; }).join('') || '<p class="muted">Nothing has worked this muscle yet this week.</p>'}
+    </div>`;
+  } else {
+    const hit = all.filter(m => m.pct > 0).slice(0, 3), need = all.filter(m => m.pct < 100 && !hit.includes(m)).reverse().slice(0, 3);
+    top = any ? `<div class="logpanel mdetail"><div class="eyebrow">Hit hardest</div>${pills(hit)}${need.length ? `<div class="eyebrow dim">Needs work</div>${pills(need)}` : ''}</div>`
+      : '<div class="logpanel mdetail"><p class="muted">No sets yet this week. The body fills in as you log.</p></div>';
+  }
+  return top + (unrated.length ? `<p class="muted mnote">Not counted, no muscles picked: ${unrated.map(e => esc(e.name)).join(', ')}. Open the exercise and tap Edit to pick them.</p>` : '')
+    + `<button class="row rechead list" data-act="togmus"><span class="grow">All muscles<div class="sub">Percent of each weekly target</div></span><span class="chev ${st.musOpen ? 'open' : ''}">›</span></button>`
+    + (st.musOpen ? `<div class="list">${all.map(m => `<button class="mbar" data-muscle="${m.id}"><span class="name">${m.label}</span><span class="track"><span class="fill" style="width:${Math.min(100, m.pct)}%;${heatVar(m)}"></span></span><span class="n">${fmtN(m.sets)} / ${m.target}</span></button>`).join('')}</div>` : '');
+}
+// Name and percent of the tapped muscle, on the body card itself
+const bodyTag = () => { const m = st.muscle && muscleWeeks().now[st.muscle]; return m ? `<b>${m.label}</b><span style="${heatVar(m)}">${m.pct}%</span>` : '<small>Tap a muscle</small>'; };
+const showMuscle = () => { const el = $('#muscleinfo'); if (el) el.innerHTML = muscleInfo(); if ($('#bodytag')) $('#bodytag').innerHTML = bodyTag(); };
+function setupBody() {
+  const box = $('#bodybox'); if (!box) return;
+  const levels = Object.fromEntries(Object.entries(muscleWeeks().now).map(([id, m]) => [id, m.pct / 100]));
+  Body3D.mount(box, { levels, selected: st.muscle, onSelect: id => { st.muscle = id; showMuscle(); },
+    onFail: () => { box.remove(); st.musOpen = true; showMuscle(); } });   // no 3D here: the list still has every number
+}
 function progressScreen() {
   const ws = weekStart(Date.now()), lws = ws - 7 * 86400000;
   const thisW = db.sessions.filter(s => s.start >= ws), sThis = db.sets.filter(s => s.at >= ws);
@@ -511,20 +557,14 @@ function progressScreen() {
   const weeks = new Set(db.sessions.map(s => weekStart(s.start)));
   let streak = 0, w = weeks.has(ws) ? ws : lws;
   while (weeks.has(w)) { streak++; w = weekStart(w - 3 * 86400000); }
-  const count = (arr, cat) => arr.filter(s => ex(s.eid)?.cat === cat).length;
-  const maxN = Math.max(1, ...MUSCLES.map(c => Math.max(count(sThis, c), count(sLast, c))));
-  const bars = MUSCLES.map(c => {
-    const a = count(sThis, c), b = count(sLast, c);
-    return `<div class="mbar"><span class="name">${c}</span><span class="track"><span class="fill" style="width:${a / maxN * 100}%;--i:${MUSCLES.indexOf(c)}"></span><span class="lw" style="left:calc(${b / maxN * 100}% - 1px)"></span></span><span class="n">${a} vs ${b}</span></div>`;
-  }).join('');
-
   let exs = db.exercises.filter(e => !e.hidden && e.kind !== 'cardio' && (st.progAll || e.fav));
   const recs = exs.map(e => { const b = bestSet(db.sets.filter(s => s.eid === e.id), e.kind); return { e, b }; })
     .sort((x, y) => (!!y.b - !!x.b) || CATS.indexOf(x.e.cat) - CATS.indexOf(y.e.cat));
   return `<header class="top"><h1>Progress</h1></header>
+  <div class="section-title">Muscles this week</div>
+  <div class="bodycard" id="bodybox"><div class="bodytag" id="bodytag">${bodyTag()}</div><button class="bodyflip" data-act="flip">Flip</button><div class="bodykey"><span>None</span><i></i><span>Target</span></div></div>
+  <div id="muscleinfo">${muscleInfo()}</div>
   <div class="tiles"><div class="tile"><b>${thisW.length}</b><span>workouts this week</span></div><div class="tile"><b>${streak}</b><span>week streak</span></div><div class="tile"><b>${sThis.length}</b><span>sets this week</span></div></div>
-  <div class="section-title">Sets per muscle · this week vs last (grey mark)</div>
-  <div class="list">${bars}</div>
   <button class="row rechead list" data-act="togrec"><span class="grow">Records<div class="sub">${(n => n + ' personal best' + (n === 1 ? '' : 's'))(recs.filter(r => r.b).length)} · tap to ${st.recOpen ? 'hide' : 'see all'}</div></span><span class="chev ${st.recOpen ? 'open' : ''}">›</span></button>
   ${st.recOpen ? `<div class="calhead" style="justify-content:flex-end;margin-bottom:8px">
     <div class="seg" style="width:170px">${[['fav', 'Favorites'], ['all', 'All']].map(([k, l]) => `<button data-prog="${k}" class="${(k === 'all') === st.progAll ? 'on' : ''}">${l}</button>`).join('')}</div></div>
@@ -641,13 +681,15 @@ function importData(file) {
 
 // ---------- events ----------
 function afterRender() {
-  setupWheel(); setupGraph();
+  setupWheel(); setupGraph(); setupBody();
   const f = $('#importfile'); if (f) f.onchange = () => f.files[0] && importData(f.files[0]);
 }
 app.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.tab) return go({ tab: d.tab, screen: 'list' });
+  if (d.muscle != null) { st.muscle = d.muscle || null; Body3D.focus(st.muscle); showMuscle(); if (st.muscle) $('#bodybox')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (d.mrate) { const v = MRATE[(MRATE.indexOf(+d.r) + 1) % 3]; b.dataset.r = v; b.classList.toggle('on', v > 0); b.querySelector('b').textContent = v ? v * 100 + '%' : ''; return; }
   if (d.cat) return go({ cat: d.cat });
   if (d.pf) {
     const on = !st.pf.has(d.pf); on ? st.pf.add(d.pf) : st.pf.delete(d.pf);
@@ -675,6 +717,8 @@ app.addEventListener('click', ev => {
     case 'back': return go({ screen: 'list' });
     case 'backlog': return go({ screen: 'log' });
     case 'progback': return go({ screen: 'list' });
+    case 'flip': if (st.muscle) { st.muscle = null; Body3D.focus(null); showMuscle(); } return Body3D.flip();
+    case 'togmus': st.musOpen = !st.musOpen; return showMuscle();
     case 'togrec': return go({ recOpen: !st.recOpen });
     case 'settings': return go({ screen: 'settings' });
     case 'pickfav': st.pf = null; return go({ screen: 'pickfav' });

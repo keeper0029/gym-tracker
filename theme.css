@@ -46,6 +46,14 @@
   --line-3: #8fb0ff;
   --icon-tile: rgba(255, 255, 255, .08);
   --icon-color: #ffffff;
+  /* 3D body: color by percent of the weekly target. Blends through 1 (just started), 2 (a third), 3 (two thirds), 4 (target hit) */
+  --body-base: #3a3a40;          /* head, hands, feet, bone: not tappable */
+  --body-0: #85858f;             /* not trained yet this week */
+  --body-1: #3f7cff;
+  --body-2: #1fc3a6;
+  --body-3: #ffd23f;
+  --body-4: #ff3b1f;
+  --body-h: 440px;
   --last-week: rgba(255, 255, 255, .45);
 
   /* Type: light sans for content, monospace caps for labels and buttons */

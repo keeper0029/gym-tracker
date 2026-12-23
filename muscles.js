@@ -2,7 +2,6 @@
 // 1 = as good as a set aimed straight at that muscle, 0.75 = most of one, 0.5 = half, 0.25 = a little.
 // Ratings do NOT add up to 1. They are estimates in quarter steps; the evidence does not support finer ones.
 // Muscles that only steady the lift are left out unless the load on them is large.
-// Not loaded by index.html yet.
 
 // id: [label, weekly target in full sets]. Each id is one tappable region on the body.
 window.MUSCLE_INFO = {
