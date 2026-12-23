@@ -24,6 +24,21 @@ const DEV_CODES = {
     [6, 'each', '.chip', 'Category'],
     [7, 'each', '[data-open]', 'Exercise row'],
     [8, 'button', '[data-act="addex"]', 'Add your own exercise'],
+    [9, 'button', '[data-act="plans"]', 'Choose a workout'],
+    [10, 'button', '[data-planedit]', 'Edit this workout'],
+  ] },
+  PLAN: { fn: 'plansScreen()', items: [
+    [1, 'button', 'header [data-act="back"]', 'Back'],
+    [2, 'each', '[data-plan]', 'Workout to start'],
+    [3, 'each', '[data-planedit]', 'Edit pencil'],
+    [4, 'button', '[data-act="newplan"]', 'New custom workout'],
+  ] },
+  PLANEDIT: { fn: 'planEditScreen()', items: [
+    [1, 'button', 'header [data-act="planback"]', 'Back'],
+    [2, 'area', '#p-name', 'Name box'],
+    [3, 'each', '[data-planex]', 'Exercise to pick'],
+    [4, 'button', '[data-act="saveplan"]', 'Save workout'],
+    [5, 'button', '[data-act="delplan"]', 'Delete this workout'],
   ] },
   PICK: { fn: 'pickFavScreen()', items: [
     [1, 'button', 'header [data-act="settings"]', 'Back'],
@@ -130,7 +145,7 @@ window.startDevCodes = ({ app, st, ex, toast, isOn }) => {
   const screenKey = () => st.tab === 'history' ? 'HIST'
     : st.tab === 'progress' ? (st.screen === 'graph' ? 'GRAPH' : 'PROG')
     : $('[data-act="savefav"]', app) ? 'PICK'
-    : ({ log: 'LOG', workout: 'LIVE', recap: 'RECAP', edit: 'EDIT', settings: 'SET' })[st.screen] || 'HOME';
+    : ({ log: 'LOG', workout: 'LIVE', recap: 'RECAP', edit: 'EDIT', settings: 'SET', plans: 'PLAN', planedit: 'PLANEDIT' })[st.screen] || 'HOME';
 
   function collect() {
     marks = new Map();
