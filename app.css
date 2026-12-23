@@ -175,8 +175,8 @@ button.mbar { width: 100%; background: none; border: 0; color: var(--text); font
 .bodykey { position: absolute; left: 14px; bottom: 12px; display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 11px; pointer-events: none; }
 .bodykey span:first-child::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--body-0); margin-right: 5px; vertical-align: 1px; }
 .bodykey i { width: 96px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--body-1), var(--body-2), var(--body-3), var(--body-4)); }
-#muscleinfo .fill { background: var(--heat); }
-.mpills i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--heat); margin-right: 8px; }
+#muscleinfo .fill { background: var(--heat, var(--accent)); }
+.mkey { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; } .mkey i { width: 3px; height: 14px; border-radius: 2px; background: var(--last-week); }
 .mhead { display: flex; align-items: center; justify-content: space-between; } .mhead h2 { margin: 0; font-size: 20px; font-weight: var(--fw-title); }
 .mnum { display: flex; align-items: baseline; gap: 6px; color: var(--text-dim); font-size: 15px; margin-bottom: 6px; }
 .mnum b { color: var(--text); font-family: var(--font-num); font-size: 30px; } .mnum span { margin-left: auto; font-size: var(--fs-small); }

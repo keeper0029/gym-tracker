@@ -555,16 +555,26 @@ const ratingsOf = e => e && (STARTER_RATINGS[e.id] || e.muscles);
 function muscleWeeks() {
   const { start: ws, prev: lws, rolling } = progressWindow(), sum = xs => muscleWeek(xs, s => ratingsOf(ex(s.eid)));
   const now = db.sets.filter(s => s.at >= ws);
-  return { now: sum(now), last: sum(db.sets.filter(s => s.at >= lws && s.at < ws)), any: now.length > 0, rolling,
+  return { now: sum(now), last: sum(db.sets.filter(s => s.at >= lws && s.at < ws)), rolling,
     unrated: [...new Set(now.map(s => s.eid))].map(ex).filter(e => e && e.kind !== 'cardio' && !ratingsOf(e)) };
 }
 const heatVar = m => `--heat:${Body3D.color(m.pct / 100)}`;
 const fmtN = n => String(Math.round(n * 100) / 100);
-// Everything under the 3D body: the tapped muscle, or the week's summary, plus the full list
+// Sets logged per body part, against the 7 days (or week) before. Each set counts once, under its exercise's
+// category, so the bars add up to the total. The 3D body instead credits every muscle an exercise works.
+function groupBars() {
+  const { start, prev, rolling } = progressWindow(), cats = CATS.filter(c => c !== 'Cardio');
+  const count = (from, to) => cats.map(c => db.sets.filter(s => s.at >= from && s.at < to && ex(s.eid)?.cat === c).length);
+  const now = count(start, Infinity), before = count(prev, start), max = Math.max(1, ...now, ...before), sum = xs => xs.reduce((a, b) => a + b, 0);
+  const was = rolling ? '7 days before' : 'last week';
+  return `<div class="logpanel mdetail"><div class="mnum"><b>${sum(now)}</b> ${sum(now) === 1 ? 'set' : 'sets'} ${rolling ? 'in the last 7 days' : 'this week'}<span>${was}: ${sum(before)}</span></div>
+    ${cats.map((c, i) => `<div class="mbar flat"><span class="name">${c}</span><span class="track"><span class="fill" style="width:${now[i] / max * 100}%;--i:${i}"></span>${before[i] ? `<span class="lw" style="left:calc(${before[i] / max * 100}% - 1px)"></span>` : ''}</span><span class="n">${now[i]} ${now[i] === 1 ? 'set' : 'sets'}</span></div>`).join('')}
+    <p class="muted mkey"><i></i>${was}</p></div>`;
+}
+// Everything under the 3D body: the tapped muscle, or the sets per body part, plus the full list
 function muscleInfo() {
-  const { now, last, any, unrated, rolling } = muscleWeeks(), all = Object.entries(now).map(([id, m]) => ({ id, ...m })).sort((a, b) => b.pct - a.pct);
+  const { now, last, unrated, rolling } = muscleWeeks(), all = Object.entries(now).map(([id, m]) => ({ id, ...m })).sort((a, b) => b.pct - a.pct);
   const sel = st.muscle && now[st.muscle];
-  const pills = xs => `<div class="mpills">${xs.map(m => `<button data-muscle="${m.id}" style="${heatVar(m)}"><i></i>${m.label}<b>${m.pct}%</b></button>`).join('')}</div>`;
   let top;
   if (sel) {
     const from = Object.entries(sel.from).sort((a, b) => b[1] - a[1]);
@@ -574,9 +584,7 @@ function muscleInfo() {
       ${from.map(([eid, n]) => { const e = ex(eid), r = ratingsOf(e)[st.muscle]; return `<div class="mfrom"><span>${exName(e)}</span><span>${Math.round(n / r)} × ${r * 100}% = <b>${fmtN(n)}</b></span></div>`; }).join('') || `<p class="muted">Nothing has worked this muscle ${rolling ? 'in the last 7 days' : 'yet this week'}.</p>`}
     </div>`;
   } else {
-    const hit = all.filter(m => m.pct > 0).slice(0, 3), need = all.filter(m => m.pct < 100 && !hit.includes(m)).sort((a, b) => a.pct - b.pct || b.target - a.target).slice(0, 3);
-    top = any ? `<div class="logpanel mdetail"><div class="eyebrow">Hit hardest</div>${pills(hit)}${need.length ? `<div class="eyebrow dim">Needs work</div>${pills(need)}` : ''}</div>`
-      : `<div class="logpanel mdetail"><p class="muted">No sets ${rolling ? 'in the last 7 days' : 'yet this week'}. The body fills in as you log.</p></div>`;
+    top = groupBars();
   }
   return top + (unrated.length ? `<p class="muted mnote">Not counted, no muscles picked: ${unrated.map(e => esc(e.name)).join(', ')}. Open the exercise and tap Edit to pick them.</p>` : '')
     + `<button class="row rechead list" data-act="togmus"><span class="grow">All muscles<div class="sub">Percent of each weekly target</div></span><span class="chev ${st.musOpen ? 'open' : ''}">›</span></button>`
