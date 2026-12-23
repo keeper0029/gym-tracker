@@ -693,6 +693,8 @@ function settingsScreen() {
     <input type="file" id="importfile" accept="application/json,.json" style="display:none">
     <p class="muted">Your data lives only on this phone. Export saves a file you can keep in Files or iCloud Drive. Last export: ${db.lastExport ? fmtDateLong(db.lastExport) : 'never'}.</p>
     ${hidden.length ? `<label>Hidden exercises (tap to show)</label><div class="list">${hidden.map(e => `<button class="row" data-unhide="${e.id}">${esc(e.name)}</button>`).join('')}</div>` : ''}
+    <label>Menu codes</label><div class="seg">${[['', 'Off'], ['1', 'On']].map(([k, l]) => `<button data-dev="${k}" class="${!!s.dev === !!k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <p class="muted">Shows a code like LOG-7 on every button and panel, for reporting issues. Tap "Copy a code", then the thing you mean, and paste it to Claude.</p>
     <p class="muted">3D body: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Simplified and regrouped for this app.</p>
     <p class="muted">Gym tracker v1 · test build</p>
   </div>`;
@@ -752,6 +754,7 @@ app.addEventListener('click', ev => {
   if (d.wunit) { db.settings.wUnit = d.wunit; db.settings.step = d.wunit === 'kg' ? 2.5 : 5; save(); return render(); }
   if (d.dunit) { db.settings.dUnit = d.dunit; save(); return render(); }
   if (d.week) { db.settings.week = d.week; save(); return render(); }
+  if (d.dev != null) { db.settings.dev = !!d.dev; save(); return render(); }   // drawn by devcodes.js
   if (d.step) { db.settings.step = +d.step; save(); return render(); }
   if (d.unhide) { ex(d.unhide).hidden = false; save(); return render(); }
   if (d.delset) { if (confirm('Delete this set?')) { db.sets = db.sets.filter(s => s.id !== d.delset); save(); render(); } return; }
@@ -853,5 +856,6 @@ document.addEventListener('touchend', swEnd); document.addEventListener('touchca
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 render();
+window.startDevCodes?.({ app, st, ex, toast, isOn: () => !!db.settings.dev });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
