@@ -246,11 +246,14 @@ main:has(.stickybar) { padding-bottom: 0; }   /* the Save button sits right on t
 .chev.open { transform: rotate(90deg); }
 header.top .grow { flex: 1; }
 
-/* While swiping back: move as one layer, skip the costly blur so it stays at 60fps */
-main.swiping { will-change: transform; }
-main.swiping .list, main.swiping .logpanel, main.swiping .cal, main.swiping .tile, main.swiping .graph, main.swiping .banner {
-  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface-solid);
-}
+/* Going back: the old screen (.over, with .sheet as its background) slides off the one it goes back to */
+#app { position: relative; }
+main.over { position: absolute; margin: 0; z-index: 3; overflow: hidden; }
+.sheet, .peekdim { position: absolute; inset: 0; pointer-events: none; }
+.sheet { z-index: 2; background: var(--bg); background-image: var(--bg-image); box-shadow: var(--sheet-shadow); }
+.peekdim { z-index: 1; background: #000; opacity: 0; }
+main.over, main.under, .sheet, .peekdim { will-change: transform; }
+main.over *, main.under * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }   /* blur is too slow to move */
 
 /* Exercise rows: equipment icon tile + short name + equipment / last numbers */
 .row.exrow { gap: 14px; min-height: 64px; }
