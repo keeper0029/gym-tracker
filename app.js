@@ -113,7 +113,7 @@ function ensureSession() {
   return s;
 }
 // The saved workout in use. Before the first set the choice waits in db.next (for today only);
-// after that it belongs to the running workout, so finishing goes back to no workout.
+// after that it belongs to the running workout, so finishing goes back to Freestyle (no saved workout).
 function currentPlan() {
   const s = activeSession(), c = s ? s.plan : db.next && sameDay(db.next.at, Date.now()) ? db.next : null;
   return (c && db.plans.find(p => p.id === c.id)) || null;
@@ -292,7 +292,7 @@ function todayScreen() {
     <button class="iconbtn round" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
   ${banner}
   ${res ? `<div class="banner"><span class="grow">${res.auto ? 'Ended by itself' : 'Finished'} at ${fmtClock(res.end)}</span><button class="quiet" data-act="viewrecap">Recap</button><button data-act="resume">Resume</button></div>` : ''}
-  <div class="list"><button class="row exrow" data-act="plans"><span class="eqicon">${PLAN_ICON}</span><span class="grow"><span class="exname">${plan ? esc(plan.name) : 'No workout'}</span><div class="sub">${act ? 'This workout' : plan ? 'Starts with your first set' : 'Start a workout'}</div></span><span class="muted">${plan ? 'Change' : 'Choose'} ›</span></button></div>
+  <div class="list"><button class="row exrow" data-act="plans"><span class="eqicon">${PLAN_ICON}</span><span class="grow"><span class="exname">${plan ? esc(plan.name) : 'Freestyle'}</span><div class="sub">${act ? 'This workout' : plan ? 'Starts with your first set' : 'Or pick a workout day'}</div></span><span class="muted">${plan ? 'Change' : 'Choose'} ›</span></button></div>
   <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c === 'Plan' ? esc(plan.name) : c}</button>`).join('')}</div>
   ${(() => {
     const rowHtml = e => { const q = equip(e), last = lastLine(e);
@@ -323,7 +323,7 @@ function plansScreen() {
   const cur = currentPlan();
   const row = (id, name, sub, on, edit) => `<div class="row pf exrow planrow ${on ? 'on' : ''}"><button class="planpick" data-plan="${id}"><span class="check">${on ? '✓' : ''}</span><span class="grow"><span class="exname">${esc(name)}</span><div class="sub">${sub}</div></span></button>${edit ? `<button class="iconbtn round" data-planedit="${id}" aria-label="Edit ${esc(name)}">${PENCIL}</button>` : ''}</div>`;
   return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>${activeSession() ? 'Change workout' : 'Start a workout'}</h1></header>
-  <div class="list">${row('', 'No workout', 'Pick exercises as you go', !cur)}</div>
+  <div class="list">${row('', 'Freestyle', 'Pick exercises as you go', !cur)}</div>
   <div class="section-title">Your workouts</div>
   <div class="list">${db.plans.map(p => row(p.id, p.name, plural(planExercises(p).length, 'exercise'), p === cur, true)).join('')}<button class="row add" data-act="newplan">＋ New custom workout</button></div>`;
 }
