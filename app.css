@@ -148,11 +148,21 @@ nav.tabs .ico svg { width: 24px; height: 24px; display: block; }
 .calhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
 .calgrid .dow { color: var(--text-dim); font-size: 12px; padding: 4px 0; }
-.calgrid button { border: 0; background: none; color: var(--text); height: 42px; border-radius: 10px; font-size: 15px; position: relative; font-family: var(--font); }
-.calgrid button.today { font-weight: 700; color: var(--accent); }
-.calgrid button { border-radius: var(--radius-pill) !important; }
-.calgrid button.sel { background: var(--accent-soft); }
-.calgrid button.has::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--accent); }
+.calgrid button { border: 0; background: none; color: var(--text); width: 38px; height: 38px; margin: 2px auto; padding: 0; border-radius: 50%; font-size: 15px; font-family: var(--font); }
+.calgrid button:disabled { color: var(--text-dim); }
+.calgrid button.has { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.calgrid button.today { box-shadow: 0 0 0 2px var(--text); color: var(--text); }
+.calhead .iconbtn:disabled { opacity: .3; }
+.wkrow { min-height: 68px; gap: 14px; }
+.wkdate { flex: none; width: 40px; text-align: center; font-size: 22px; font-weight: 600; line-height: 1.15; }
+.wkdate small { display: block; color: var(--text-dim); font: 400 10px var(--font-mono); text-transform: uppercase; letter-spacing: var(--label-spacing); }
+.wkhead { margin: 4px 6px 12px; } .wkhead h2 { margin: 0; font-size: 22px; font-weight: var(--fw-title); } .wkhead p { margin: 4px 0 0; color: var(--text-dim); font-size: 15px; }
+.list + .wkhead { margin-top: 24px; }
+.nb { white-space: nowrap; }
+.delsets { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.exname:has(+ .delsets) { margin-top: 14px; }
+.delset { min-height: 44px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); border: 1px solid var(--glass-border); font: 14px var(--font); text-align: left; }
+.delset i { font-style: normal; color: var(--danger); margin-left: 4px; }
 
 /* Progress */
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
