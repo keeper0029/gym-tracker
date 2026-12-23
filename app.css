@@ -213,8 +213,13 @@ button.mbar { width: 100%; background: none; border: 0; color: var(--text); font
 /* Favorites picker */
 .row.pf .check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); text-align: center; line-height: 22px; font-weight: 700; color: var(--accent-text); }
 .row.pf.on .check { background: var(--accent); border-color: var(--accent); }
-.planpick { flex: 1; min-width: 0; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
-.planrow .iconbtn.round { margin-right: -6px; }
+/* Saved workouts: one slim line each, 48px is still an easy tap */
+.slim .row { min-height: 48px; padding: 0 14px; } .slim .exname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+.slim .muted { flex: none; }
+.slimicon { flex: none; display: grid; } .slimicon svg, .planpen svg { width: 20px; height: 20px; display: block; }
+.planpick { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+.planpen { flex: none; width: 44px; height: 48px; margin-right: -10px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--text-dim); }
+.row.pf.planrow .check { width: 22px; height: 22px; line-height: 18px; font-size: 13px; }
 .stickybar { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
 
 /* Glassy rim on orange elements (values in theme.css) */

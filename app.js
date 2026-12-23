@@ -271,7 +271,7 @@ function catSections(c, list, rowHtml, alone) {
 
 function todayScreen() {
   const act = activeSession(), res = resumableSession(), plan = currentPlan();
-  const chips = [...(plan ? ['Plan'] : []), 'Favorites', ...CATS, 'All'];
+  const chips = ['Favorites', ...(plan ? ['Plan'] : []), ...CATS, 'All'];
   let list = db.exercises.filter(e => !e.hidden);
   if (st.cat === 'Favorites') list = list.filter(e => e.fav);
   else if (st.cat !== 'All') list = list.filter(e => e.cat === st.cat);
@@ -292,7 +292,7 @@ function todayScreen() {
     <button class="iconbtn round" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
   ${banner}
   ${res ? `<div class="banner"><span class="grow">${res.auto ? 'Ended by itself' : 'Finished'} at ${fmtClock(res.end)}</span><button class="quiet" data-act="viewrecap">Recap</button><button data-act="resume">Resume</button></div>` : ''}
-  <div class="list"><button class="row exrow" data-act="plans"><span class="eqicon">${PLAN_ICON}</span><span class="grow"><span class="exname">${plan ? esc(plan.name) : 'Freestyle'}</span><div class="sub">${act ? 'This workout' : plan ? 'Starts with your first set' : 'Or pick a workout day'}</div></span><span class="muted">${plan ? 'Change' : 'Choose'} ›</span></button></div>
+  <div class="list slim"><button class="row" data-act="plans"><span class="slimicon">${PLAN_ICON}</span><span class="grow exname">${plan ? esc(plan.name) : 'Freestyle'}</span><span class="muted">${plan ? 'Change' : 'Choose workout'} ›</span></button></div>
   <div class="chips">${chips.map(c => `<button class="chip ${st.cat === c ? 'on' : ''}" data-cat="${c}">${c === 'Favorites' ? '★ ' : ''}${c === 'Plan' ? esc(plan.name) : c}</button>`).join('')}</div>
   ${(() => {
     const rowHtml = e => { const q = equip(e), last = lastLine(e);
@@ -321,11 +321,11 @@ const PLAN_ICON = ic24('<rect x="5" y="4" width="14" height="17" rx="3"/><path d
 const PENCIL = ic24('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
 function plansScreen() {
   const cur = currentPlan();
-  const row = (id, name, sub, on, edit) => `<div class="row pf exrow planrow ${on ? 'on' : ''}"><button class="planpick" data-plan="${id}"><span class="check">${on ? '✓' : ''}</span><span class="grow"><span class="exname">${esc(name)}</span><div class="sub">${sub}</div></span></button>${edit ? `<button class="iconbtn round" data-planedit="${id}" aria-label="Edit ${esc(name)}">${PENCIL}</button>` : ''}</div>`;
+  const row = (id, name, sub, on, edit) => `<div class="row pf planrow ${on ? 'on' : ''}"><button class="planpick" data-plan="${id}"><span class="check">${on ? '✓' : ''}</span><span class="grow exname">${esc(name)}</span><span class="muted">${sub}</span></button>${edit ? `<button class="planpen" data-planedit="${id}" aria-label="Edit ${esc(name)}">${PENCIL}</button>` : ''}</div>`;
   return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>${activeSession() ? 'Change workout' : 'Start a workout'}</h1></header>
-  <div class="list">${row('', 'Freestyle', 'Pick exercises as you go', !cur)}</div>
+  <div class="list slim">${row('', 'Freestyle', 'Pick as you go', !cur)}</div>
   <div class="section-title">Your workouts</div>
-  <div class="list">${db.plans.map(p => row(p.id, p.name, plural(planExercises(p).length, 'exercise'), p === cur, true)).join('')}<button class="row add" data-act="newplan">＋ New custom workout</button></div>`;
+  <div class="list slim">${db.plans.map(p => row(p.id, p.name, plural(planExercises(p).length, 'exercise'), p === cur, true)).join('')}<button class="row add" data-act="newplan">＋ New custom workout</button></div>`;
 }
 // Edits a copy (st.pl), so going back without saving changes nothing. The numbers are the order in the workout.
 function planEditScreen() {
