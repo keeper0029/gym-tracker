@@ -81,6 +81,7 @@
   /* Motion */
   --m-fast: 220ms;      /* log set pop, reps pulse */
   --m-screen: 240ms;    /* screen slide-in */
+  --sheet-shadow: 0 0 0 1px rgba(255, 255, 255, .07), -14px 0 40px rgba(0, 0, 0, .45);   /* edge of the screen being swiped away */
   --m-chart: 600ms;     /* bars grow, graph line draws */
   --m-live: 2s;         /* running-workout dot */
   --shimmer: rgba(255, 176, 32, .28);

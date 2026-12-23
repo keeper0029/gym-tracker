@@ -156,17 +156,20 @@ function bestBefore(eid, time) {
 const st = {
   tab: 'today', screen: 'list', cat: 'Favorites', eid: null, sid: null, from: 'list',
   w: 0, r: 8, t: 30, cfield: 'dur', cvals: null,
-  effort: null, histMonth: null, histDay: null, histEdit: false, histScroll: 0,
+  effort: null, histMonth: null, histDay: null, histEdit: false,
   progAll: false, gRange: '3M', gFilter: 'best', editId: null,
 };
 const app = document.getElementById('app');
 
-function go(patch) { Object.assign(st, patch); render(); }
+function go(patch) { if (peek?.ready) endPeek(); Object.assign(st, patch); render(); }
 
 // Screen depth for transitions: deeper = slides in from the right
 const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, day: 1, log: 2, recap: 2, pickfav: 2, edit: 3, plans: 1, planedit: 2 };
-let lastView = null, swipeNav = false;
+let lastView = null, lastKey = '', swipeNav = false;
+let peek = null;           // a swipe back in progress: the old screen lies on top of the one it goes back to
+const scrollPos = {};      // where each screen was scrolled to, so going back lands in the same place
 function render() {
+  if (peek?.ready) endPeek();
   autoFinish();
   // The open workout ended by itself (2 hours idle): show its recap instead of an empty screen
   if (st.screen === 'workout' && !activeSession()) { const s = resumableSession(); st.screen = s ? 'recap' : 'list'; if (s) { st.sid = s.id; st.effort = s.effort ?? null; } }
@@ -194,23 +197,25 @@ function render() {
     ['progress', ic('<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>'), 'Progress']];
   const chipX = $('.chips')?.scrollLeft;
   const mainY = $('main')?.scrollTop;
-  app.innerHTML = `<main>${body}</main><div class="dock"><nav class="tabs">${tabs.map(([k, i, l]) =>
+  if (lastKey) scrollPos[lastKey] = { y: mainY, x: chipX };
+  const html = `<main>${body}</main><div class="dock"><nav class="tabs">${tabs.map(([k, i, l]) =>
     `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}" aria-label="${l}"${st.tab === k ? ' aria-current="page"' : ''}><span class="ico">${i}${k === 'today' && st.tab !== k && activeSession() ? '<span class="livedot"></span>' : ''}</span><span class="lbl">${l}</span></button>`).join('')}</nav></div>`;
+  if (peek) app.insertAdjacentHTML('afterbegin', html); else app.innerHTML = html;   // the finger is still on the old screen: keep it
   if (chipX != null && $('.chips')) $('.chips').scrollLeft = chipX;
   // Motion: only when the view changed (not on re-renders of the same screen)
-  const view = st.tab + '/' + st.screen + '/' + (st.screen === 'list' ? '' : st.eid);
+  const view = st.tab + '/' + st.screen + '/' + (st.screen === 'list' ? '' : st.eid), key = view + (st.tab === 'today' && st.screen === 'list' ? st.cat : '');
   if (lastView && view !== lastView) {
     const [pt, ps] = lastView.split('/'), main = $('main');
-    main.classList.add('fresh');
-    if (!swipeNav && pt === st.tab) {
-      const d = (DEPTH[st.screen] ?? 0) - (DEPTH[ps] ?? 0);
+    if (!peek) main.classList.add('fresh');   // charts are already drawn when a swipe uncovers them
+    const d = (DEPTH[st.screen] ?? 0) - (DEPTH[ps] ?? 0);
+    if (!swipeNav && !peek && pt === st.tab) {
       if (d > 0) main.classList.add('enter-fwd'); else if (d < 0) main.classList.add('enter-back');
     }
+    const was = scrollPos[key];
+    if (was && (pt === st.tab ? d < 0 : ps === 'log' && st.tab === 'progress')) { main.scrollTop = was.y; if (was.x != null && $('.chips')) $('.chips').scrollLeft = was.x; }
   }
-  // Back from a day: return to the same place in the month's list
-  if (st.tab === 'history' && st.screen === 'list' && lastView?.startsWith('history/day')) $('main').scrollTop = st.histScroll;
   if (st.screen === 'day' && view === lastView) $('main').scrollTop = mainY;   // deleting a set must not jump to the top
-  lastView = view; swipeNav = false;
+  lastView = view; lastKey = key; swipeNav = false;
   afterRender();
 }
 
@@ -378,7 +383,7 @@ const timeValues = () => { const a = []; for (let s = 5; s <= 600; s += 5) a.pus
 
 function openExercise(id) {
   const e = ex(id);
-  if (st.tab === 'progress') { st.from = 'progress'; st.progScroll = $('main').scrollTop; st.tab = 'today'; }   // a suggestion under the 3D body
+  if (st.tab === 'progress') { st.from = 'progress'; st.tab = 'today'; }   // a suggestion under the 3D body
   else st.from = st.screen === 'workout' ? 'workout' : 'list';
   st.eid = id; st.screen = 'log';
   if (e.kind === 'cardio') {
@@ -868,6 +873,7 @@ function afterRender() {
 }
 app.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
+  if (!peek && b === backBtn() && !matchMedia('(prefers-reduced-motion: reduce)').matches) { startPeek(); return settlePeek(true, 0); }
   const d = b.dataset;
   if (d.tab) return go({ tab: d.tab, screen: 'list' });
   if (d.muscle != null) { st.muscle = d.muscle || null; Body3D.focus(st.muscle); showMuscle(); if (st.muscle) $('#bodybox')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
@@ -886,7 +892,7 @@ app.addEventListener('click', ev => {
   if (d.open) return openExercise(d.open);
   if (d.cfield) return go({ cfield: d.cfield });
   if (d.effort) { st.effort = +d.effort; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }  // no redraw: keeps the scroll position
-  if (d.day) return go({ histDay: +d.day, screen: 'day', histEdit: false, histScroll: $('main').scrollTop });
+  if (d.day) return go({ histDay: +d.day, screen: 'day', histEdit: false });
   if (d.prog) return go({ progAll: d.prog === 'all' });
   if (d.graph) return go({ screen: 'graph', eid: d.graph });
   if (d.grange) return go({ gRange: d.grange });
@@ -904,7 +910,7 @@ app.addEventListener('click', ev => {
   const e = st.eid && ex(st.eid);
   switch (a) {
     case 'back':
-      if (st.screen === 'log' && st.from === 'progress') { go({ tab: 'progress', screen: 'list' }); $('main').scrollTop = st.progScroll; return; }
+      if (st.screen === 'log' && st.from === 'progress') return go({ tab: 'progress', screen: 'list' });
       return go({ screen: st.screen === 'log' ? st.from : ['recap', 'plans'].includes(st.screen) && activeSession() ? 'workout' : 'list' });
     case 'workout': return go({ tab: 'today', screen: 'workout' });
     case 'plans': return go({ screen: 'plans' });
@@ -962,44 +968,85 @@ app.addEventListener('click', ev => {
     case 'import': return $('#importfile').click();
   }
 });
-// Swipe right from the left edge = back (like iOS). Uses the screen's own "‹" button.
-// Follows the finger 1:1, slides the screen off, then slides the previous one in.
+// Going back, by swiping right from the left edge (like iOS) or tapping "‹".
+// The real previous screen is drawn underneath first, so it is there while the finger moves.
+// Styles take p from 0 (old screen in place) to 1 (gone).
+const LOOKS = {
+  slide: (p, W) => ({ over: `translate3d(${p * W}px,0,0)`, under: `translate3d(${(p - 1) * .28 * W}px,0,0)`, dim: (1 - p) * .5 }),
+  card: (p, W) => ({ over: `translate3d(${p * W * 1.05}px,0,0) scale(${1 - .12 * p})`, under: `scale(${.92 + .08 * p})`, dim: (1 - p) * .6, radius: 32 }),
+  fade: (p, W) => ({ over: `translate3d(${p * W}px,0,0)`, under: `scale(${.96 + .04 * p})`, dim: 0, overFade: 1 - p, underFade: p, noSheet: true }),
+};
+const backBtn = () => { const b = app.querySelector('header.top .iconbtn:first-child'); return b?.textContent.trim().startsWith('‹') ? b : null; };
+function startPeek() {
+  const btn = backBtn(), over = $('main'), dock = $('.dock'), el = c => Object.assign(document.createElement('div'), { className: c });
+  const box = { top: over.offsetTop, left: over.offsetLeft, width: over.offsetWidth, height: over.offsetHeight }, y = over.scrollTop;
+  peek = { over, dock, st: { ...st }, view: lastView, key: lastKey, look: LOOKS[window.SWIPE_LOOK] || LOOKS.slide, sheet: el('sheet'), dim: el('peekdim') };
+  btn.dispatchEvent(new MouseEvent('click', { bubbles: true }));   // draws the previous screen before the old one
+  peek.under = $('main'); peek.newDock = $('.dock');
+  peek.newDock.style.display = 'none';
+  over.classList.remove('enter-fwd', 'enter-back', 'fresh');
+  over.classList.add('over'); peek.under.classList.add('under');
+  for (const k in box) over.style[k] = box[k] + 'px';
+  over.scrollTop = y;
+  over.style.transformOrigin = `50% ${app.clientHeight / 2 - box.top}px`;   // scales together with the sheet
+  app.append(peek.dim, peek.sheet);
+  peek.ready = true; movePeek(0);
+}
+function movePeek(p, trans = 'none') {
+  const { over, under, sheet, dim, look } = peek, s = look(p, app.clientWidth);
+  for (const x of [over, under, sheet, dim]) x.style.transition = trans;
+  over.style.transform = sheet.style.transform = s.over; under.style.transform = s.under;
+  over.style.opacity = s.overFade ?? 1; under.style.opacity = s.underFade ?? 1; dim.style.opacity = s.dim;
+  sheet.style.borderRadius = (s.radius || 0) + 'px'; sheet.style.display = s.noSheet ? 'none' : '';
+  peek.p = p;
+}
+// Let go: glide on at the finger's speed (v in px per ms), either off the screen or back into place
+function settlePeek(done, v) {
+  const left = Math.max(1, Math.abs((done ? 1 : 0) - peek.p) * app.clientWidth), speed = Math.max(0, done ? v : -v);
+  const ms = Math.round(Math.min(340, Math.max(170, speed ? 3 * left / speed : 340)));
+  const y1 = Math.min(1, .2 * Math.max(1.5, speed * ms / left));
+  peek.over.getBoundingClientRect();             // start from where the finger left it
+  movePeek(done ? 1 : 0, `transform ${ms}ms cubic-bezier(.2,${y1.toFixed(3)},.2,1), opacity ${ms}ms ease-out`);
+  peek.done = done; peek.timer = setTimeout(endPeek, ms + 20);
+}
+function endPeek() {
+  const k = peek; peek = null; sw = null; clearTimeout(k.timer);
+  for (const x of [k.sheet, k.dim]) x.remove();
+  const keep = k.done ? k.under : k.over;
+  if (k.done) { k.over.remove(); k.dock.remove(); k.newDock.style.display = ''; }
+  else {
+    k.under.remove(); k.newDock.remove();
+    for (const x in st) if (!(x in k.st)) delete st[x];
+    Object.assign(st, k.st); lastView = k.view; lastKey = k.key;
+  }
+  const y = keep.scrollTop;
+  keep.classList.remove('over', 'under'); keep.removeAttribute('style'); keep.scrollTop = y;
+}
 let sw = null, swRaf = 0;
-const swMain = () => app.querySelector('main');
 document.addEventListener('touchstart', e => {
+  if (peek) { if (e.touches.length > 1) return; endPeek(); }   // a new touch during the glide: finish it at once
   const t = e.touches[0];
-  const back = app.querySelector('header.top .iconbtn:first-child');
-  sw = (e.touches.length === 1 && t.clientX < 40 && back && back.textContent.trim().startsWith('‹'))
+  sw = e.touches.length === 1 && t.clientX < (window.SWIPE_ZONE || 40) && backBtn()
     ? { x: t.clientX, y: t.clientY, dx: 0, lastX: t.clientX, lastT: e.timeStamp, v: 0, live: false } : null;
-}, { passive: true });
+}, { passive: true, capture: true });
 document.addEventListener('touchmove', e => {
   if (!sw) return; const t = e.touches[0];
-  const dx = Math.max(0, t.clientX - sw.x), dy = Math.abs(t.clientY - sw.y);
   if (!sw.live) {
+    const dx = t.clientX - sw.x, dy = Math.abs(t.clientY - sw.y);
     if (dy > 12 && dy > dx) { sw = null; return; }    // vertical scroll, let it go
     if (dx < 8) return;
-    sw.live = true; const m = swMain(); m.classList.add('swiping'); m.style.transition = 'none';
+    startPeek(); sw.live = true; sw.x = t.clientX;     // start from here, so the screen doesn't jump
   }
   const dt = Math.max(1, e.timeStamp - sw.lastT); sw.v = 0.7 * (t.clientX - sw.lastX) / dt + 0.3 * sw.v;
-  sw.lastX = t.clientX; sw.lastT = e.timeStamp; sw.dx = dx;
-  if (!swRaf) swRaf = requestAnimationFrame(() => { swRaf = 0; if (sw) swMain().style.transform = `translate3d(${sw.dx}px,0,0)`; });
+  sw.lastX = t.clientX; sw.lastT = e.timeStamp; sw.dx = Math.max(0, t.clientX - sw.x);
+  if (!swRaf) swRaf = requestAnimationFrame(() => { swRaf = 0; if (sw?.live && peek) movePeek(Math.min(1, sw.dx / app.clientWidth)); });
 }, { passive: true });
-const swEnd = () => {
-  if (!sw) return; const s = sw; sw = null; if (!s.live) return;
+const swEnd = e => {
+  if (!sw) return; const s = sw; sw = null; if (!s.live || !peek) return;
   cancelAnimationFrame(swRaf); swRaf = 0;
-  const m = swMain(), W = innerWidth;
-  const go = s.dx > W * 0.35 || (s.v > 0.5 && s.dx > 30);
-  m.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
-  m.style.transform = go ? `translate3d(${W}px,0,0)` : 'translate3d(0,0,0)';
-  setTimeout(() => {
-    if (!go) { m.classList.remove('swiping'); m.style.transition = m.style.transform = ''; return; }
-    swipeNav = true; app.querySelector('header.top .iconbtn:first-child')?.click();
-    const n = swMain(); n.classList.add('swiping'); n.style.transition = 'none'; n.style.transform = 'translate3d(-25%,0,0)'; n.style.opacity = '.6';
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      n.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s'; n.style.transform = 'translate3d(0,0,0)'; n.style.opacity = '1';
-      setTimeout(() => { n.classList.remove('swiping'); n.style.transition = n.style.transform = n.style.opacity = ''; }, 240);
-    }));
-  }, 220);
+  movePeek(Math.min(1, s.dx / app.clientWidth));
+  const v = e.timeStamp - s.lastT > 80 ? 0 : s.v;       // held still before letting go: no throw
+  settlePeek(e.type === 'touchend' && v > -.15 && s.dx + v * 150 > app.clientWidth * .4, v);
 };
 document.addEventListener('touchend', swEnd); document.addEventListener('touchcancel', swEnd);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
