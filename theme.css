@@ -38,9 +38,9 @@
                  inset 0 0 14px rgba(255, 255, 255, .22), 0 6px 20px rgba(255, 67, 22, .28);
   --glint: rgba(255, 255, 255, .95);
   /* Glass fill for orange bars: see-through orange, light at the top. Text on it stays white */
-  --accent-glass: linear-gradient(180deg, rgba(255, 122, 82, .88), rgba(255, 67, 22, .76) 48%, rgba(255, 67, 22, .9));
-  --accent-bar: linear-gradient(180deg, rgba(255, 176, 148, .95), rgba(255, 67, 22, .8) 50%, rgba(255, 67, 22, .9));  /* thin progress bars */
-  --accent-edge-in: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 10px rgba(255, 255, 255, .16);  /* edge without the outer glow */
+  --accent-glass: linear-gradient(180deg, rgba(255, 92, 50, .88), rgba(255, 67, 22, .8) 50%, rgba(255, 67, 22, .87));
+  --accent-bar: linear-gradient(180deg, rgba(255, 122, 85, .94), rgba(255, 67, 22, .84) 50%, rgba(255, 67, 22, .9));  /* thin progress bars */
+  --accent-edge-in: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 10px rgba(255, 255, 255, .1);  /* edge without the outer glow */
   --good: #3ccf7a;
   --live: #3ccf7a;              /* a workout is running */
   --live-soft: rgba(60, 207, 122, .1);
