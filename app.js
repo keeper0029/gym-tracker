@@ -541,7 +541,7 @@ function muscleInfo() {
       ${from.map(([eid, n]) => { const e = ex(eid), r = ratingsOf(e)[st.muscle]; return `<div class="mfrom"><span>${exName(e)}</span><span>${Math.round(n / r)} × ${r * 100}% = <b>${fmtN(n)}</b></span></div>`; }).join('') || `<p class="muted">Nothing has worked this muscle ${rolling ? 'in the last 7 days' : 'yet this week'}.</p>`}
     </div>`;
   } else {
-    const hit = all.filter(m => m.pct > 0).slice(0, 3), need = all.filter(m => m.pct < 100 && !hit.includes(m)).reverse().slice(0, 3);
+    const hit = all.filter(m => m.pct > 0).slice(0, 3), need = all.filter(m => m.pct < 100 && !hit.includes(m)).sort((a, b) => a.pct - b.pct || b.target - a.target).slice(0, 3);
     top = any ? `<div class="logpanel mdetail"><div class="eyebrow">Hit hardest</div>${pills(hit)}${need.length ? `<div class="eyebrow dim">Needs work</div>${pills(need)}` : ''}</div>`
       : `<div class="logpanel mdetail"><p class="muted">No sets ${rolling ? 'in the last 7 days' : 'yet this week'}. The body fills in as you log.</p></div>`;
   }
@@ -660,6 +660,7 @@ function settingsScreen() {
     <input type="file" id="importfile" accept="application/json,.json" style="display:none">
     <p class="muted">Your data lives only on this phone. Export saves a file you can keep in Files or iCloud Drive. Last export: ${db.lastExport ? fmtDateLong(db.lastExport) : 'never'}.</p>
     ${hidden.length ? `<label>Hidden exercises (tap to show)</label><div class="list">${hidden.map(e => `<button class="row" data-unhide="${e.id}">${esc(e.name)}</button>`).join('')}</div>` : ''}
+    <p class="muted">3D body: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Simplified and regrouped for this app.</p>
     <p class="muted">Gym tracker v1 · test build</p>
   </div>`;
 }

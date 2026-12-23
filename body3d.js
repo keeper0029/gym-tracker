@@ -18,7 +18,7 @@ void main() {
   vec3 N = normalize(n);
   float key = max(dot(N, normalize(vec3(-.45, .6, .75))), 0.), fill = max(dot(N, normalize(vec3(.8, .1, .35))), 0.);
   float rim = pow(1. - max(N.z, 0.), 3.);
-  o = vec4(c * (.30 + .78 * key + .22 * fill) + rim * (.10 + .35 * g) + c * g * .18, 1.);
+  o = vec4(c * (.30 + .78 * key + .22 * fill) + rim * (.10 + .22 * g) + c * g * .08, 1.);
 }`;
 const FOV = 26 * Math.PI / 180, calm = matchMedia('(prefers-reduced-motion: reduce)');
 let canvas, gl, U, vao, model, loading, box, opts = {}, raf = 0, last = 0, vel = 0, drag = null;
@@ -38,13 +38,13 @@ const heat = v => {
   return mix(css('--body-' + (i + 1)), css('--body-' + (i + 2)), t - i);
 };
 
-// body.bin: uint32 header length, JSON header, then positions (int16 x4, w = part), normals (int8 x4), indices (uint32)
+// body.bin: uint32 header length, JSON header, then positions (int16 x4, w = part), normals (int8 x4), indices (uint16)
 function parse(buf) {
   const len = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len)));
   let at = 4 + len;
   const pos = new Int16Array(buf, at, h.verts * 4); at += h.verts * 8;
   const nor = new Int8Array(buf, at, h.verts * 4); at += h.verts * 4;
-  return { ...h, pos, nor, idx: new Uint32Array(buf, at, h.tris * 3) };
+  return { ...h, pos, nor, idx: new Uint16Array(buf, at, h.tris * 3) };
 }
 const fetchModel = () => loading ||= fetch('body.bin').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); })
   .then(b => { model = parse(b); }).catch(e => { loading = null; throw e; });
@@ -94,11 +94,11 @@ function draw(now) {
   model.parts.forEach((id, i) => {
     const v = opts.levels[id];
     let col = v == null ? base : heat(v);
-    if (opts.selected && id !== opts.selected) col = col.map(q => q * .55);
+    if (opts.selected && id !== opts.selected) col = col.map(q => q * .5);
     cols.set(col, i * 3); glow[i] = id === opts.selected ? 1 : 0;
   });
   gl.uniform3fv(U.colors, cols); gl.uniform1fv(U.glow, glow);
-  gl.drawElements(gl.TRIANGLES, model.idx.length, gl.UNSIGNED_INT, 0);
+  gl.drawElements(gl.TRIANGLES, model.idx.length, gl.UNSIGNED_SHORT, 0);
   if (more) ask();
 }
 const ask = () => { if (!raf) raf = requestAnimationFrame(draw); };
