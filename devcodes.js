@@ -99,7 +99,7 @@ const DEV_CODES = {
   PROG: { fn: 'progressScreen() / muscleInfo()', items: [
     [1, 'area', '#bodybox', '3D body'],
     [2, 'button', '[data-act="flip"]', 'Flip'],
-    [3, 'each', '.mpills [data-muscle]', 'Muscle pill'],
+    // 3 was the Hit hardest / Needs work pills, replaced by bars in panel 5
     [4, 'button', '.mhead [data-muscle]', 'Close muscle'],
     [5, 'area', '.mdetail', 'Muscle panel'],
     [6, 'button', '[data-act="togmus"]', 'All muscles'],
