@@ -38,6 +38,8 @@
                  inset 0 0 14px rgba(255, 255, 255, .22), 0 6px 20px rgba(255, 67, 22, .28);
   --glint: rgba(255, 255, 255, .95);
   --good: #3ccf7a;
+  --live: #3ccf7a;              /* a workout is running */
+  --live-soft: rgba(60, 207, 122, .1);
   --warn: #ffb020;
   --danger: #ff6b6b;
   --pr: #ffb020;
@@ -72,6 +74,7 @@
   --m-fast: 220ms;      /* log set pop, reps pulse */
   --m-screen: 240ms;    /* screen slide-in */
   --m-chart: 600ms;     /* bars grow, graph line draws */
+  --m-live: 2s;         /* running-workout dot */
   --shimmer: rgba(255, 176, 32, .28);
 
   /* Shape */

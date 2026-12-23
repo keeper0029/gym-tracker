@@ -121,6 +121,21 @@ nav.tabs .ico svg { width: 24px; height: 24px; display: block; }
 .seg button { flex: 1; border: 0; background: none; padding: 9px 8px; border-radius: var(--radius-pill); font-size: 12px; color: var(--text-dim); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .06em; }
 .seg button.on { background: var(--text); color: var(--bg); }
 
+/* Active workout: bar above the tabs, and the overview screen */
+.livebar { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; background: var(--surface-solid); border-top: 1px solid var(--live); }
+.livemain { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; color: var(--text); font-family: var(--font); text-align: left; }
+.livemain b { display: block; font-size: 15px; font-weight: 500; } .livemain .sub { color: var(--text-dim); font-size: var(--fs-small); }
+.livebar .pillbtn { margin: 0; }
+.livedot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--live); animation: live var(--m-live) ease-in-out infinite; }
+@keyframes live { 50% { opacity: .3; } }
+.livecard { background: var(--live-soft); border: 1px solid var(--live); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px; }
+.livehead { display: flex; align-items: center; gap: 10px; color: var(--live); font-size: 15px; }
+.livecard .stats { display: flex; justify-content: space-between; margin-top: 12px; color: var(--text-dim); font-size: var(--fs-small); }
+.livecard .stats b { display: block; color: var(--text); font-family: var(--font-num); font-size: 22px; }
+.row.worow { padding-top: 12px; padding-bottom: 12px; }
+#app:has(.livebar) ~ .toast { bottom: calc(env(safe-area-inset-bottom) + 140px); }
+.banner button.quiet { background: var(--surface-2); color: var(--text); border-color: var(--glass-border); box-shadow: none; }
+
 /* Recap */
 .bigcard { background: var(--accent); color: var(--accent-text); border-radius: var(--radius); padding: 22px; margin-bottom: 12px; box-shadow: var(--shadow); }
 .bigcard .mins { font-family: var(--font-num); font-size: var(--fs-big); font-weight: 700; line-height: 1; }
