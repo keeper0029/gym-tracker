@@ -134,24 +134,32 @@ function resumableSession() {
 const setsOf = (sid, eid) => db.sets.filter(s => s.sid === sid && (!eid || s.eid === eid)).sort((a, b) => a.at - b.at);
 const cardioOf = sid => db.cardio.filter(c => c.sid === sid).sort((a, b) => a.at - b.at);
 
-// metric used for records / graphs (higher is better; assisted is inverted)
-function metric(s, kind) {
-  if (kind === 'timed') return s.t;
-  if (kind === 'bodyweight') return s.r + (s.w || 0) / 1000; // reps, extra weight breaks ties
-  if (kind === 'assisted') return -s.w + s.r / 1000;
-  return s.w + s.r / 1000;
+// Estimated one-rep max (Epley formula): the most you could likely lift once, from a set of several reps
+const estMax = s => s.r > 1 ? s.w * (1 + s.r / 30) : s.w;
+// Bodyweight sets with added weight, as the number of plain reps that would be about as hard. A plain set keeps
+// its own reps. Body weight isn't logged yet, so 170 lb stands in for it; use the real one once it is.
+const BODY_LB = 170;
+const plainReps = s => s.w ? 30 * ((1 + s.w / BODY_LB) * (1 + s.r / 30) - 1) : s.r;
+// What records and graphs go by, in stored units
+function score(s, kind) {
+  return { timed: s.t, bodyweight: plainReps(s), assisted: s.w }[kind] ?? estMax(s);
 }
+// Higher is better, so assisted is turned around. Reps break ties.
+const metric = (s, kind) => (kind === 'assisted' ? -1 : 1) * score(s, kind) + (s.r || 0) / 1000;
 function metricLabel(kind) {
-  return { timed: 'Longest hold', bodyweight: 'Most reps', assisted: 'Least assist', weighted: 'Top weight', cardio: 'Longest' }[kind];
+  return { timed: 'Longest hold', bodyweight: 'Most reps', assisted: 'Least assist', weighted: 'Estimated max', cardio: 'Longest' }[kind];
+}
+const fmtMax = s => Math.round(toDispW(estMax(s))) + ' ' + wUnit();
+const heaviest = sets => sets.reduce((b, s) => !b || s.w > b.w || (s.w === b.w && s.r > b.r) ? s : b, null);
+// A record is a better score, or more weight than ever before (a heavy single can score below a lighter set of ten)
+function isRecord(sets, before, kind) {
+  if (!sets.length || !before.length) return false;
+  return metric(bestSet(sets, kind), kind) > metric(bestSet(before, kind), kind)
+    || (kind === 'weighted' || kind === 'bodyweight') && heaviest(sets).w > heaviest(before).w;
 }
 function bestSet(sets, kind) {
   let b = null; for (const s of sets) if (!b || metric(s, kind) > metric(b, kind)) b = s; return b;
 }
-function bestBefore(eid, time) {
-  const e = ex(eid);
-  return bestSet(db.sets.filter(s => s.eid === eid && s.at < time), e.kind);
-}
-
 // ---------- state / router ----------
 const st = {
   tab: 'today', screen: 'list', cat: 'Favorites', eid: null, sid: null, from: 'list',
@@ -164,7 +172,7 @@ const app = document.getElementById('app');
 function go(patch) { if (peek?.ready) endPeek(); Object.assign(st, patch); render(); }
 
 // Screen depth for transitions: deeper = slides in from the right
-const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, day: 1, log: 2, recap: 2, pickfav: 2, edit: 3, plans: 1, planedit: 2 };
+const DEPTH = { list: 0, workout: 1, settings: 1, graph: 1, day: 1, log: 2, recap: 2, pickfav: 2, edit: 3, plans: 1, planedit: 2, addpick: 2, fixset: 3 };
 let lastView = null, lastKey = '';
 let peek = null;           // a swipe back in progress: the old screen lies on top of the one it goes back to
 const scrollPos = {};      // where each screen was scrolled to, so going back lands in the same place
@@ -180,6 +188,7 @@ function render() {
   if (st.tab === 'today' && (st.screen === 'pickfav' || (!db.onboarded && st.screen === 'list'))) body = pickFavScreen();
   else if (st.tab === 'today') {
     body = st.screen === 'log' ? logScreen()
+      : st.screen === 'fixset' ? fixScreen()
       : st.screen === 'workout' ? workoutScreen()
       : st.screen === 'recap' ? recapScreen()
       : st.screen === 'edit' ? editScreen()
@@ -187,7 +196,7 @@ function render() {
       : st.screen === 'plans' ? plansScreen()
       : st.screen === 'planedit' ? planEditScreen()
       : todayScreen();
-  } else if (st.tab === 'history') body = st.screen === 'day' ? dayScreen() : st.screen === 'recap' ? recapScreen() : historyScreen();
+  } else if (st.tab === 'history') body = st.screen === 'day' ? dayScreen() : st.screen === 'fixset' ? fixScreen() : st.screen === 'addpick' ? addPickScreen() : st.screen === 'recap' ? recapScreen() : historyScreen();
   else if (st.tab === 'progress') body = st.screen === 'graph' ? graphScreen() : progressScreen();
 
   const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -392,14 +401,39 @@ function openExercise(id) {
       : { dur: 20, dist: 0, ahr: 0, mhr: 0, cal: 0 };
     st.cfield = 'dur';
   } else {
-    const last = db.sets.filter(s => s.eid === id).sort((a, b) => b.at - a.at)[0];
-    const vals = weightValues(e.kind);
-    const target = last ? toDispW(last.w || 0) : (e.kind === 'weighted' ? (wUnit() === 'kg' ? 20 : 45) : e.kind === 'assisted' ? (wUnit() === 'kg' ? 20 : 50) : 0);
-    st.w = vals.reduce((p, v) => Math.abs(v - target) < Math.abs(p - target) ? v : p, vals[0]);
-    st.r = last && last.r ? last.r : (e.kind === 'bodyweight' ? 10 : 8);
-    st.t = last && last.t ? last.t : 30;
+    startSet(e);
   }
   render();
+}
+// The workout before this one that had this exercise, as its sets in order
+function lastTime(e, act) {
+  const prev = db.sessions.filter(s => s.end && (!act || s.id !== act.id)).sort((a, b) => b.start - a.start)
+    .find(s => db.sets.some(x => x.sid === s.id && x.eid === e.id));
+  return prev && { start: prev.start, sets: setsOf(prev.id, e.id) };
+}
+// Set the wheel and reps for the next set: the matching set from last time (set 1 on set 1).
+// Once today's weight differs from last time's, or last time had fewer sets, stay on the set just logged.
+function startSet(e) {
+  const act = activeSession(), done = act ? setsOf(act.id, e.id) : [], prev = lastTime(e, act)?.sets || [];
+  const n = done.length, cur = done[n - 1], same = !n || prev[n - 1] && Math.abs((prev[n - 1].w || 0) - (cur.w || 0)) < 0.01;
+  useSet(e, same && prev[n] || cur || prev[prev.length - 1]);
+}
+function useSet(e, set) {
+  const kg = wUnit() === 'kg', vals = weightValues(e.kind);
+  const target = set ? toDispW(set.w || 0) : e.kind === 'weighted' ? (kg ? 20 : 45) : e.kind === 'assisted' ? (kg ? 20 : 50) : 0;
+  st.w = vals.reduce((p, v) => Math.abs(v - target) < Math.abs(p - target) ? v : p, vals[0]);
+  st.r = set?.r || (e.kind === 'bodyweight' ? 10 : 8);
+  st.t = set?.t || 30;
+}
+// Weight wheel (or time held) and reps, for logging a set and for fixing one
+function setPanels(e, weights = weightValues(e.kind)) {
+  const timed = e.kind === 'timed';
+  const wheel = timed
+    ? `<div class="label">Time held</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="time">${wheelItems(timeValues(), fmtTime, st.t)}</div></div>`
+    : `<div class="label">${e.kind === 'assisted' ? 'Assist (less is better)' : 'Weight'}</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="weight">${wheelItems(weights, v => weightLabel(v, e.kind), st.w)}</div></div>`;
+  const reps = timed ? '' : `<div class="logpanel eq"><div class="label">Reps</div><div class="reps">
+      <button data-act="rminus">−</button><span class="num ${st.justLogged ? 'pulse' : ''}" id="repnum">${st.r}</span><button data-act="rplus">+</button></div></div>`;
+  return `<div class="logpanel eq">${wheel}</div>${reps}`;
 }
 
 function logScreen() {
@@ -425,24 +459,18 @@ function logScreen() {
   }
 
   const sets = act ? setsOf(act.id, e.id) : [];
-  const timed = e.kind === 'timed';
-  const wheel = timed
-    ? `<div class="label">Time held</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="time">${wheelItems(timeValues(), fmtTime, st.t)}</div></div>`
-    : `<div class="label">${e.kind === 'assisted' ? 'Assist (less is better)' : 'Weight'}</div><div class="wheelwrap"><div class="wheel" id="wheel" data-kind="weight">${wheelItems(weightValues(e.kind), v => weightLabel(v, e.kind), st.w)}</div></div>`;
-  const reps = timed ? '' : `<div class="logpanel eq"><div class="label">Reps</div><div class="reps">
-      <button data-act="rminus">−</button><span class="num ${st.justLogged ? 'pulse' : ''}" id="repnum">${st.r}</span><button data-act="rplus">+</button></div></div>`;
   return head + `
-    <div class="logpanel eq">${wheel}</div>${reps}
+    ${setPanels(e)}
     <div class="btnrow"><button class="btn wide" data-act="logset">Log set ${sets.length + 1}</button><button class="btn secondary" data-act="back">Done</button></div>
-    ${sets.length ? `<div class="section-title">This workout</div><div class="setlist">${sets.map((s, i) => `<span class="${st.justLogged && i === sets.length - 1 ? 'pop' : ''}">${i + 1}: ${fmtSet(s)}</span>`).join('')}</div>
+    ${sets.length ? `<div class="section-title">This workout · tap a set to fix it</div><div class="fixsets">${sets.map((s, i) => `<button class="fixset ${st.justLogged && i === sets.length - 1 ? 'pop' : ''}" data-fixset="${s.id}">${i + 1}: ${fmtSet(s)}</button>`).join('')}</div>
       <div class="btnrow"><button class="btn danger" data-act="undo">Undo last set</button></div>` : ''}
     ${lastTimeLine(e, act)}`;
 }
+// The set that matches the one you're on is outlined
 function lastTimeLine(e, act) {
-  const prev = db.sessions.filter(s => s.end && (!act || s.id !== act.id)).sort((a, b) => b.start - a.start)
-    .find(s => db.sets.some(x => x.sid === s.id && x.eid === e.id));
-  if (!prev) return '';
-  return `<div class="section-title">Last time · ${fmtDate(prev.start)}</div><div class="setlist">${setsOf(prev.id, e.id).map(s => `<span>${fmtSet(s)}</span>`).join('')}</div>`;
+  const prev = lastTime(e, act); if (!prev) return '';
+  const n = act ? setsOf(act.id, e.id).length : 0;
+  return `<div class="section-title">Last time · ${fmtDate(prev.start)}</div><div class="setlist">${prev.sets.map((s, i) => `<span class="${i === n ? 'now' : ''}">${fmtSet(s)}</span>`).join('')}</div>`;
 }
 function cardioFields() {
   const du = db.settings.dUnit;
@@ -514,13 +542,55 @@ function logSet() {
   else { set.w = Math.round(fromDispW(st.w) * 1000) / 1000; set.r = st.r; }
   db.sets.push(set); save();
   toast('Set ' + setsOf(s.id, e.id).length + ' logged: ' + fmtSet(set));
-  st.justLogged = true; render(); st.justLogged = false;
+  startSet(e); st.justLogged = true; render(); st.justLogged = false;
 }
 function logCardio() {
   const e = ex(st.eid); const s = ensureSession(); const c = st.cvals;
   db.cardio.push({ id: uid(), sid: s.id, eid: e.id, at: Date.now(), dur: c.dur * 60,
     dist: c.dist ? fromDispD(c.dist) : 0, ahr: c.ahr || 0, mhr: c.mhr || 0, cal: c.cal || 0 });
   save(); toast(e.name + ' logged'); go({ screen: st.from });
+}
+
+// ---------- FIX A SET ----------
+// Change or delete a logged set, or add one that was missed. st.fix = { id (null = new), sid, eid, from, w, keep }
+function openFix(set, from) {
+  const e = ex(set.eid), keep = { w: st.w, r: st.r, t: st.t };   // the log screen's own numbers, put back on leaving
+  useSet(e, set);
+  if (set.w != null) st.w = Math.round(toDispW(set.w) * 100) / 100;   // exact, even if it's between two wheel steps
+  go({ fix: { id: set.id, sid: set.sid, eid: set.eid, from, w: st.w, keep }, screen: 'fixset' });
+}
+function addMissed(sid, eid) {
+  const mine = setsOf(sid, eid), like = mine[mine.length - 1] || db.sets.filter(s => s.eid === eid).sort((a, b) => b.at - a.at)[0];
+  openFix({ ...like, id: null, sid, eid }, 'day');
+}
+function fixScreen() {
+  const f = st.fix, e = ex(f.eid), vals = weightValues(e.kind), n = setsOf(f.sid, f.eid);
+  if (!vals.includes(f.w)) { vals.push(f.w); vals.sort((a, b) => e.kind === 'assisted' ? b - a : a - b); }
+  const no = f.id ? n.findIndex(s => s.id === f.id) + 1 : n.length + 1;
+  return `<header class="top"><button class="iconbtn round" data-act="fixback" aria-label="Back">‹</button><h1>${f.id ? 'Fix set ' + no : 'Add set ' + no}</h1></header>
+    <div class="exhead"><span class="eqicon big">${EQ_ICONS[equip(e).key]}</span><div class="grow"><div class="eyebrow">${fmtDate(db.sessions.find(s => s.id === f.sid).start)}</div><h1 class="extitle">${exName(e)}</h1></div></div>
+    ${setPanels(e, vals)}
+    <div class="btnrow"><button class="btn" data-act="savefix">${f.id ? 'Save changes' : 'Add set'}</button></div>
+    ${f.id ? '<div class="btnrow"><button class="btn danger" data-act="delfix">Delete this set</button></div>' : ''}`;
+}
+const closeFix = () => go({ ...st.fix.keep, screen: st.fix.from });
+function saveFix() {
+  const f = st.fix, e = ex(f.eid), old = f.id && db.sets.find(s => s.id === f.id);
+  const set = old || { id: uid(), sid: f.sid, eid: f.eid };
+  if (e.kind === 'timed') set.t = st.t;
+  else { if (!old || st.w !== f.w) set.w = Math.round(fromDispW(st.w) * 1000) / 1000; set.r = st.r; }
+  if (!old) {   // dated right after the exercise's last set, so it counts on the day of that workout
+    const mine = setsOf(f.sid, f.eid);
+    set.at = (mine.length ? mine[mine.length - 1].at : lastActivity(db.sessions.find(s => s.id === f.sid))) + 1;
+    db.sets.push(set);
+  }
+  save(); toast((old ? 'Changed to ' : 'Added ') + fmtSet(set)); closeFix();
+}
+// Pick an exercise that was left out of a past workout
+function addPickScreen() {
+  return `<header class="top"><button class="iconbtn round" data-act="dayback" aria-label="Back">‹</button><h1>Add an exercise</h1></header>
+  ${CATS.filter(c => c !== 'Cardio').map(c => catSections(c, db.exercises.filter(e => !e.hidden && e.kind !== 'cardio').sort((a, b) => a.order - b.order), e =>
+    `<button class="row exrow" data-addset="${e.id}" data-sid="${st.addSid}">${exLead(e)}<span class="grow"><span class="exname">${exName(e)}</span><div class="sub">${equip(e).label}</div></span><span class="muted">›</span></button>`)).join('')}`;
 }
 
 // ---------- EDIT / ADD EXERCISE ----------
@@ -578,8 +648,7 @@ function sessionSummary(s) {
     const e = ex(eid);
     if (e.kind === 'cardio') { const cs = cardio.filter(c => c.eid === eid).map(fmtCardio); return { e, text: cs.join('; '), items: cs, pr: false }; }
     const es = sets.filter(x => x.eid === eid);
-    const b = bestSet(es, e.kind), prev = bestBefore(eid, s.start);
-    const pr = !!(b && prev && metric(b, e.kind) > metric(prev, e.kind));
+    const b = bestSet(es, e.kind), pr = isRecord(es, db.sets.filter(x => x.eid === eid && x.at < s.start), e.kind);
     return { e, text: es.length + (es.length === 1 ? ' set' : ' sets') + ' · best ' + fmtSet(b), items: es.map(fmtSet), pr };
   });
   return { mins, sets: sets.length, cardio: cardio.length, vol, exercises: order.length, lines };
@@ -636,11 +705,14 @@ function historyScreen() {
   ${list.length ? `<div class="section-title">${plural(list.length, 'workout')} in ${month}</div><div class="list">${list.map(row).join('')}</div>`
     : `<p class="empty">${all.length ? `No workouts in ${month}.` : 'Workouts you log show up here.'}</p>`}`;
 }
-// Everything logged on one day. Edit turns each set into a button that deletes it.
+// Everything logged on one day. Edit turns each set into a button that opens it, and adds buttons for missed ones.
 function dayScreen() {
   const ss = loggedSessions().filter(s => sameDay(s.start, st.histDay)).sort((a, b) => a.start - b.start);
   const del = (attr, id, text) => `<button class="delset" ${attr}="${id}" aria-label="Delete ${text}">${text} <i>✕</i></button>`;
   const exRow = (eid, items) => `<div class="row exrow">${exLead(ex(eid))}<span class="grow"><span class="exname">${exName(ex(eid))}</span>${items}</span></div>`;
+  const sets = (sid, eid, xs) => st.histEdit
+    ? `<div class="fixsets">${xs.map(x => `<button class="fixset" data-fixset="${x.id}" aria-label="Fix ${fmtSet(x)}">${fmtSet(x)}</button>`).join('')}<button class="fixset plus" data-addset="${eid}" data-sid="${sid}">＋ Set</button></div>`
+    : items(xs, '', fmtSet);
   const items = (xs, attr, fmt) => st.histEdit ? `<div class="delsets">${xs.map(x => del(attr, x.id, fmt(x))).join('')}</div>`
     : `<div class="sub">${xs.map(x => `<span class="nb">${fmt(x)}</span>`).join(' · ')}</div>`;
   return `<header class="top"><button class="iconbtn round" data-act="back" aria-label="Back">‹</button><h1>${new Date(st.histDay).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</h1>
@@ -649,8 +721,8 @@ function dayScreen() {
     const vol = sessionSummary(s).vol, byEx = {};
     for (const x of setsOf(s.id)) (byEx[x.eid] = byEx[x.eid] || []).push(x);
     return `<div class="wkhead"><h2>${workoutTitle(s)}</h2><p>${new Date(s.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${s.end ? sessionMins(s) + ' min' : 'in progress'} · ${workoutCounts(s)}${vol ? ' · ' + fmtW(vol).replace(/\.\d+/, '') + ' lifted' : ''}${s.effort != null ? ' · ' + EFFORT[s.effort] : ''}</p></div>
-    <div class="list">${Object.entries(byEx).map(([eid, xs]) => exRow(eid, items(xs, 'data-delset', fmtSet))).join('')}${cardioOf(s.id).map(c => exRow(c.eid, items([c], 'data-delcardio', fmtCardio))).join('')}</div>`;
-  }).join('')}${st.histEdit ? '<p class="muted">Tap a set to delete it.</p>' : ''}`;
+    <div class="list">${Object.entries(byEx).map(([eid, xs]) => exRow(eid, sets(s.id, eid, xs))).join('')}${cardioOf(s.id).map(c => exRow(c.eid, items([c], 'data-delcardio', fmtCardio))).join('')}${st.histEdit ? `<button class="row add" data-addpick="${s.id}">＋ Add an exercise you missed</button>` : ''}</div>`;
+  }).join('')}${st.histEdit ? `<p class="muted">Tap a set to change or delete it.${ss.some(s => cardioOf(s.id).length) ? ' Tap ✕ to delete cardio.' : ''}</p>` : ''}`;
 }
 
 // ---------- PROGRESS ----------
@@ -757,20 +829,26 @@ function progressScreen() {
   <button class="row rechead list" data-act="togrec"><span class="grow">Records<div class="sub">${(n => n + ' personal best' + (n === 1 ? '' : 's'))(recs.filter(r => r.b).length)} · tap to ${st.recOpen ? 'hide' : 'see all'}</div></span><span class="chev ${st.recOpen ? 'open' : ''}">›</span></button>
   ${st.recOpen ? `<div class="calhead" style="justify-content:flex-end;margin-bottom:8px">
     <div class="seg" style="width:170px">${[['fav', 'Favorites'], ['all', 'All']].map(([k, l]) => `<button data-prog="${k}" class="${(k === 'all') === st.progAll ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-  <div class="list">${recs.map(({ e, b }) => `<button class="row exrow" data-graph="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label} · ${b ? 'Best ' + fmtSet(b) + ' · ' + fmtDate(b.at) : 'No sets yet'}</div></span><span class="muted">›</span></button>`).join('') || '<div class="empty">No exercises.</div>'}</div>` : ''}`;
+  <div class="list">${recs.map(({ e, b }) => `<button class="row exrow" data-graph="${e.id}"><span class="eqicon">${EQ_ICONS[equip(e).key]}</span><span class="grow"><span class="exname">${esc(equip(e).short)}</span><div class="sub">${equip(e).label} · ${b ? 'Best ' + fmtSet(b) + (e.kind === 'weighted' && b.r > 1 ? ' · est. max ' + fmtMax(b) : '') + ' · ' + fmtDate(b.at) : 'No sets yet'}</div></span><span class="muted">›</span></button>`).join('') || '<div class="empty">No exercises.</div>'}</div>` : ''}`;
 }
 
 function graphSeries(e) {
   const ranges = { '1M': 31, '3M': 92, '1Y': 366, 'All': 1e5 };
   const from = Date.now() - ranges[st.gRange] * 86400000;
   const sess = db.sessions.filter(s => s.start >= from).sort((a, b) => a.start - b.start);
-  const val = s => e.kind === 'assisted' ? s.w : e.kind === 'timed' ? s.t : e.kind === 'bodyweight' ? s.r : s.w;
   const lines = st.gFilter === 'best' ? [-1] : st.gFilter === 'all' ? [0, 1, 2] : [+st.gFilter];
   return lines.map(n => sess.map(s => {
     const xs = setsOf(s.id, e.id); if (!xs.length) return null;
     const x = n === -1 ? bestSet(xs, e.kind) : xs[n]; if (!x) return null;
-    return { t: s.start, v: e.kind === 'weighted' || e.kind === 'assisted' ? toDispW(val(x)) : val(x), set: x };
+    return { t: s.start, v: e.kind === 'weighted' || e.kind === 'assisted' ? toDispW(score(x, e.kind)) : score(x, e.kind), set: x };
   }).filter(Boolean));
+}
+// Says what the line means, since it isn't always a number you logged
+function graphNote(e) {
+  const sets = db.sets.filter(s => s.eid === e.id), top = heaviest(sets);
+  const text = !top ? '' : e.kind === 'weighted' ? `Estimated max is the most you could likely lift once, worked out from weight and reps. Heaviest set: ${fmtSet(top)}.`
+    : e.kind === 'bodyweight' && top.w ? `Sets with added weight count as more reps, about what they'd equal without it. Heaviest set: ${fmtSet(top)}.` : '';
+  return text && `<p class="muted gnote">${text}</p>`;
 }
 function graphScreen() {
   const e = ex(st.eid);
@@ -802,13 +880,14 @@ function graphScreen() {
   <div class="seg" style="margin-bottom:8px">${['1M', '3M', '1Y', 'All'].map(r => `<button data-grange="${r}" class="${st.gRange === r ? 'on' : ''}">${r}</button>`).join('')}</div>
   <div class="graph"><div class="read" id="gread">${all.length ? metricLabel(e.kind) + ' — drag to read' : ''}</div>
     ${all.length ? `<svg viewBox="0 0 ${W} ${H}" id="gsvg">${svg}</svg>` : '<p class="empty">No sets in this range yet.</p>'}</div>
+  ${graphNote(e)}
   <div class="seg">${filters.map(([k, l]) => `<button data-gfilter="${k}" class="${st.gFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   <div class="section-title">Past workouts</div>
   <div class="list">${recent.map(s => `<div class="row"><span class="grow">${fmtDate(s.start)}<div class="sub">${setsOf(s.id, e.id).map(fmtSet).join(' · ')}</div></span></div>`).join('') || '<div class="empty">None yet.</div>'}</div>`;
 }
 function setupGraph() {
   const svg = $('#gsvg'); if (!svg || !st._graph) return;
-  const { series, X, W } = st._graph; const read = $('#gread'), cur = $('#cursor');
+  const { series, X, W } = st._graph, e1 = ex(st.eid).kind === 'weighted'; const read = $('#gread'), cur = $('#cursor');
   const pts = series.flatMap((s, i) => s.map(p => ({ ...p, line: i })));
   const show = ev => {
     const r = svg.getBoundingClientRect(); const x = (ev.clientX - r.left) / r.width * W;
@@ -816,7 +895,7 @@ function setupGraph() {
     if (!best) return;
     const same = pts.filter(p => p.t === best.t).sort((a, b) => a.line - b.line);
     cur.style.display = ''; cur.setAttribute('x1', X(best.t)); cur.setAttribute('x2', X(best.t));
-    read.textContent = fmtDate(best.t) + ': ' + same.map(p => fmtSet(p.set)).join(' / ');
+    read.textContent = fmtDate(best.t) + ': ' + same.map(p => fmtSet(p.set) + (e1 && p.set.r > 1 ? ' (est. max ' + fmtMax(p.set) + ')' : '')).join(' / ');
   };
   svg.addEventListener('pointerdown', e => { svg.setPointerCapture(e.pointerId); show(e); });
   svg.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') show(e); });
@@ -909,7 +988,9 @@ app.addEventListener('click', ev => {
   if (d.dev != null) { db.settings.dev = !!d.dev; save(); return render(); }   // drawn by devcodes.js
   if (d.step) { db.settings.step = +d.step; save(); return render(); }
   if (d.unhide) { ex(d.unhide).hidden = false; save(); return render(); }
-  if (d.delset) { if (confirm('Delete this set?')) { db.sets = db.sets.filter(s => s.id !== d.delset); save(); render(); } return; }
+  if (d.fixset) return openFix(db.sets.find(s => s.id === d.fixset), st.screen);
+  if (d.addset) return addMissed(d.sid, d.addset);
+  if (d.addpick) return go({ addSid: d.addpick, screen: 'addpick' });
   if (d.delcardio) { if (confirm('Delete this cardio entry?')) { db.cardio = db.cardio.filter(s => s.id !== d.delcardio); save(); render(); } return; }
   if (b.closest('.seg') && b.dataset.v && !b.disabled) { b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
   const a = d.act; if (!a) return;
@@ -956,10 +1037,18 @@ app.addEventListener('click', ev => {
     case 'rminus': st.r = Math.max(1, st.r - 1); $('#repnum').textContent = st.r; return;
     case 'rplus': st.r = Math.min(100, st.r + 1); $('#repnum').textContent = st.r; return;
     case 'logset': return logSet();
+    case 'fixback': return closeFix();
+    case 'dayback': return go({ screen: 'day' });
+    case 'savefix': return saveFix();
+    case 'delfix': {
+      if (!confirm('Delete this set?')) return;
+      db.sets = db.sets.filter(s => s.id !== st.fix.id); save(); toast('Set deleted'); return closeFix();
+    }
     case 'logcardio': return logCardio();
     case 'undo': {
       const s = activeSession(); const xs = s ? setsOf(s.id, e.id) : [];
-      if (xs.length) { db.sets = db.sets.filter(x => x !== xs[xs.length - 1]); save(); toast('Last set removed'); }
+      const x = xs[xs.length - 1];
+      if (x) { db.sets = db.sets.filter(y => y !== x); save(); useSet(e, x); toast('Last set removed'); }   // its numbers stay up, to log it right
       return render();
     }
     case 'savews': {

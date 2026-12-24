@@ -56,9 +56,10 @@ const DEV_CODES = {
     [9, 'button', '[data-act="logset"]', 'Log set'],
     [10, 'button', '.btnrow [data-act="back"]', 'Done'],
     [11, 'button', '[data-act="undo"]', 'Undo last set'],
-    [12, 'each', '.setlist', 'Set list'],
+    [12, 'each', '.setlist, .fixsets', 'Set list'],
     [13, 'each', '[data-cfield]', 'Cardio field'],
     [14, 'button', '[data-act="logcardio"]', 'Log session'],
+    [15, 'each', '[data-fixset]', 'Set to fix'],
   ] },
   LIVE: { fn: 'workoutScreen()', items: [
     [1, 'button', 'header [data-act="back"]', 'Back'],
@@ -104,7 +105,7 @@ const DEV_CODES = {
     [2, 'button', '[data-act="mprev"]', 'Previous month'],
     [3, 'button', '[data-act="mnext"]', 'Next month'],
     [6, 'each', '.calgrid [data-day]', 'Calendar day'],
-    [8, 'each', '[data-delset]', 'Delete set'],
+    // 8 was Delete set, now on the fix screen (FIX-7)
     [9, 'each', '[data-delcardio]', 'Delete cardio entry'],
     [10, 'each', '.list .exrow', 'Exercise in the day'],
     [11, 'each', '.list [data-day]', 'Workout in the list'],
@@ -113,6 +114,22 @@ const DEV_CODES = {
     [14, 'button', '.banner [data-act="viewrecap"]', 'Recap on the finished card'],
     [15, 'button', '.banner [data-act="resume"]', 'Resume on the finished card'],
     [16, 'each', '.banner', 'Finished card'],
+    [17, 'each', '[data-fixset]', 'Set to fix'],
+    [18, 'each', '[data-addset]', 'Add a missed set'],
+    [19, 'each', '[data-addpick]', 'Add an exercise you missed'],
+  ] },
+  FIX: { fn: 'fixScreen()', items: [
+    [1, 'button', 'header [data-act="fixback"]', 'Back'],
+    [2, 'area', '.logpanel:has(.wheel)', 'Wheel panel'],
+    [3, 'button', '[data-act="rminus"]', 'Reps minus'],
+    [4, 'button', '[data-act="rplus"]', 'Reps plus'],
+    [5, 'area', '.logpanel:has(.reps)', 'Reps panel'],
+    [6, 'button', '[data-act="savefix"]', 'Save changes / Add set'],
+    [7, 'button', '[data-act="delfix"]', 'Delete this set'],
+  ] },
+  MISSED: { fn: 'addPickScreen()', items: [
+    [1, 'button', 'header [data-act="dayback"]', 'Back'],
+    [2, 'each', '[data-addset]', 'Exercise to add'],
   ] },
   PROG: { fn: 'progressScreen() / muscleInfo()', items: [
     [1, 'area', '#bodybox', '3D body'],
@@ -136,6 +153,7 @@ const DEV_CODES = {
     [4, 'area', '.graph', 'Graph'],
     [5, 'each', '[data-gfilter]', 'Set filter'],
     [6, 'each', '.list .row', 'Past workout'],
+    [7, 'area', '.gnote', 'What the graph shows'],
   ] },
 };
 
@@ -145,7 +163,7 @@ window.startDevCodes = ({ app, st, ex, toast, isOn }) => {
   let layer = null, pill = null, picking = false, raf = 0;
   let marks = new Map();   // element -> { code, short, kind, name }
 
-  const screenKey = () => st.tab === 'history' ? (st.screen === 'recap' ? 'RECAP' : 'HIST')
+  const screenKey = () => st.screen === 'fixset' ? 'FIX' : st.screen === 'addpick' ? 'MISSED' : st.tab === 'history' ? (st.screen === 'recap' ? 'RECAP' : 'HIST')
     : st.tab === 'progress' ? (st.screen === 'graph' ? 'GRAPH' : 'PROG')
     : $('[data-act="savefav"]', app) ? 'PICK'
     : ({ log: 'LOG', workout: 'LIVE', recap: 'RECAP', edit: 'EDIT', settings: 'SET', plans: 'PLAN', planedit: 'PLANEDIT' })[st.screen] || 'HOME';

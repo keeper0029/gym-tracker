@@ -161,9 +161,12 @@ nav.tabs .ico { position: relative; } nav.tabs .livedot { position: absolute; to
 .wkhead { margin: 4px 6px 12px; } .wkhead h2 { margin: 0; font-size: 22px; font-weight: var(--fw-title); } .wkhead p { margin: 4px 0 0; color: var(--text-dim); font-size: 15px; }
 .list + .wkhead { margin-top: 24px; }
 .nb { white-space: nowrap; }
-.delsets { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
-.exname:has(+ .delsets) { margin-top: 14px; }
-.delset { min-height: 44px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); border: 1px solid var(--glass-border); font: 14px var(--font); text-align: left; }
+.delsets, .fixsets { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.exname:has(+ .delsets), .exname:has(+ .fixsets) { margin-top: 14px; }
+.delset, .fixset { min-height: 44px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); border: 1px solid var(--glass-border); font: 14px var(--font); text-align: left; }
+.fixset.plus { color: var(--text-dim); border-style: dashed; }
+.setlist span.now { border-color: var(--accent); }
+.gnote { margin: 0 0 12px; }
 .delset i { font-style: normal; color: var(--danger); margin-left: 4px; }
 
 /* Progress */
@@ -284,7 +287,7 @@ header.top .iconbtn.round + h1 { margin-left: 6px; }
 
 /* ---------- Motion (durations in theme.css) ---------- */
 /* 1. Log set: new chip pops in, reps number pulses */
-.setlist span.pop { animation: pop var(--m-fast) cubic-bezier(.2,1.4,.4,1); }
+.setlist span.pop, .fixset.pop { animation: pop var(--m-fast) cubic-bezier(.2,1.4,.4,1); }
 @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .reps .num.pulse { animation: pulse var(--m-fast) ease-out; }
 @keyframes pulse { 40% { transform: scale(1.12); color: var(--accent); } }
