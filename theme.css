@@ -64,7 +64,6 @@
   --dev-button: #ffe14d;         /* menu codes: buttons */
   --dev-area: #7cc4ff;           /* menu codes: panels */
   --dev-text: #101012;
-  --last-week: rgba(255, 255, 255, .45);
 
   /* Type: light sans for content, monospace caps for labels and buttons */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
