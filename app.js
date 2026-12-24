@@ -676,15 +676,21 @@ function muscleWeeks() {
 const heatVar = m => `--heat:${Body3D.color(m.pct / 100)}`;
 const fmtN = n => String(Math.round(n * 100) / 100);
 // Sets logged per body part, against the 7 days (or week) before. Each set counts once, under its exercise's
-// category, so the bars add up to the total. The 3D body instead credits every muscle an exercise works.
+// category, so the bars add up to the total. Arms is shown as Biceps and Triceps, like the exercise lists;
+// arm work that is neither (wrist curls) gets its own bar only when there is some. The 3D body instead credits every muscle an exercise works.
 function groupBars() {
-  const { start, prev, rolling } = progressWindow(), cats = CATS.filter(c => c !== 'Cardio');
-  const count = (from, to) => cats.map(c => db.sets.filter(s => s.at >= from && s.at < to && ex(s.eid)?.cat === c).length);
-  const now = count(start, Infinity), before = count(prev, start), max = Math.max(1, ...now, ...before), sum = xs => xs.reduce((a, b) => a + b, 0);
-  const was = rolling ? '7 days before' : 'last week';
-  return `<div class="logpanel mdetail"><div class="mnum"><b>${sum(now)}</b> ${sum(now) === 1 ? 'set' : 'sets'} ${rolling ? 'in the last 7 days' : 'this week'}<span>${was}: ${sum(before)}</span></div>
-    ${cats.map((c, i) => `<div class="mbar flat"><span class="name">${c}</span><span class="track"><span class="fill" style="width:${now[i] / max * 100}%;--i:${i}"></span>${before[i] ? `<span class="lw" style="left:calc(${before[i] / max * 100}% - 1px)"></span>` : ''}</span><span class="n">${now[i]} ${now[i] === 1 ? 'set' : 'sets'}</span></div>`).join('')}
-    <p class="muted mkey"><i></i>${was}</p></div>`;
+  const { start, prev, rolling } = progressWindow();
+  const armBar = p => p === 'Other' ? 'Other arms' : p;
+  const barOf = s => { const e = ex(s.eid); return e?.cat === 'Arms' ? armBar(armPart(e)) : e?.cat; };
+  const cats = CATS.filter(c => c !== 'Cardio').flatMap(c => c === 'Arms' ? ARM_PARTS.map(armBar) : c)
+    .filter(c => c !== 'Other arms' || db.sets.some(s => s.at >= prev && barOf(s) === c));
+  const count = (from, to) => cats.map(c => db.sets.filter(s => s.at >= from && s.at < to && barOf(s) === c).length);
+  const now = count(start, Infinity), before = count(prev, start), max = Math.max(1, ...now), sum = xs => xs.reduce((a, b) => a + b, 0);
+  // Change from the period before: +2, −2 or "same". Left out when that period has no sets at all (a new user).
+  const diff = (a, b) => a === b ? 'same' : (a > b ? '+' : '−') + Math.abs(a - b);
+  const compare = sum(before) > 0, was = rolling ? 'the 7 days before' : 'last week';
+  return `<div class="logpanel mdetail"><div class="mnum"><b>${sum(now)}</b> ${sum(now) === 1 ? 'set' : 'sets'} ${rolling ? 'in the last 7 days' : 'this week'}</div>${compare ? `<p class="muted mcomp">${sum(now) === sum(before) ? 'Same as' : diff(sum(now), sum(before)) + ' compared with'} ${was}</p>` : ''}
+    ${cats.map((c, i) => `<div class="mbar flat"><span class="name">${c}</span><span class="track"><span class="fill" style="width:${now[i] / max * 100}%;--i:${i}"></span></span><span class="n">${now[i]} ${now[i] === 1 ? 'set' : 'sets'}</span>${compare ? `<span class="diff ${now[i] > before[i] ? 'up' : ''}">${diff(now[i], before[i])}</span>` : ''}</div>`).join('')}</div>`;
 }
 // Up to 3 exercises that work a muscle well (rated 75% or more; 50% only if nothing better exists).
 // Favorites first, then ones logged before. One per name, so barbell and dumbbell bench don't take two places.
